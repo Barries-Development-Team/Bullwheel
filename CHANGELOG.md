@@ -2,9 +2,15 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
+## [1.2.7] - Unreleased
+
+### Bug Fixes
+
+- Fixed item warehouse locations not populating in the Ascend Product DocType Check-Out dialog.
+
 ## [1.2.6] - November 25, 2026
 
-## Bug Fix
+### Bug Fix
 
 - Received (exported) Order Receipt rows are now immutable.
 
