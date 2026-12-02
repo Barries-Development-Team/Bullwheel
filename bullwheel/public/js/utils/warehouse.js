@@ -307,7 +307,6 @@ bullwheel.warehouse.check_out_item = function ({ on_success, product, product_ty
 		get_dialog: () => dialog,
 		on_change: (resolved) => refresh_locations(resolved && resolved.doctype, resolved && resolved.name),
 	});
-	const refresh_pinned_locations = () => refresh_locations(dialog.get_value('product_type'), dialog.get_value('product'));
 
 	dialog = new frappe.ui.Dialog({
 		title: __('Check Out Item'),
@@ -406,9 +405,11 @@ bullwheel.warehouse.check_out_item = function ({ on_success, product, product_ty
 		});
 	}
 
-	// Populate the location Select right away when a product default was supplied,
-	// since the field's own onchange only fires on user interaction.
-	if (product) refresh_pinned_locations();
+	// Populate the location Select right away when a product was pinned, since no
+	// field change will trigger it. Use the arguments rather than dialog.get_value():
+	// FieldGroup applies field defaults asynchronously (the Dynamic Link validates
+	// against the server first), so the dialog's values are still empty here.
+	if (product) refresh_locations(product_type, product);
 
 	if (lookup) resolve_product_on_enter(dialog, lookup, 'location');
 	dialog.show();
