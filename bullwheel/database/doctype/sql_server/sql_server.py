@@ -17,7 +17,8 @@ def test_connection(**kwargs):
 	document = json.loads(kwargs.get('doc'))
 	server_document = frappe.get_doc("SQL Server", document.get('name'))
 	with MSSQLDatabase(server_document) as database:
-		result = database.test_connection()
+		# Test the database name as typed on the form, so it can be checked before saving.
+		result = database.test_connection(document.get('database_name'))
 		if result == 'success':
 			frappe.msgprint(msg="Connection test succeeded!", title="Success", indicator="green")
 		else:

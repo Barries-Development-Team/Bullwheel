@@ -55,20 +55,21 @@ class VendorProduct(AbstractVirtualDocType):
     }
 	]
 
-def _part_number_match_count(ascend, vendor_id, part_number, part_number_similarity: str = 'equals', vendor=None, exclude_new_product=None) -> int:
+def _part_number_match_count(ascend, vendor_id, part_number, part_number_similarity: str = 'equals', vendor=None, exclude_new_product=None, match_column: str = 'PartNumber') -> int:
 	"""Count VendorProducts rows for this vendor matching part_number, either exactly or via a
 	wildcard LIKE depending on part_number_similarity. Runs on an already-open ascend connection
 	so callers that need several checks in a row (e.g. a counter-suffix search) share one
 	connection instead of opening a new one per check. When `vendor` (the Vendor name) is given,
 	non-cancelled New Products of that vendor holding a matching VPN are counted too, except
-	`exclude_new_product` (the record being re-saved)."""
+	`exclude_new_product` (the record being re-saved). `match_column` picks the VendorProducts
+	column compared against part_number (e.g. CaseUPC when checking a case barcode)."""
 
 	match part_number_similarity:
 		case 'equals':
-			query = "SELECT ID FROM VendorProducts WHERE VendorID = %s AND PartNumber = %s"
+			query = f"SELECT ID FROM VendorProducts WHERE VendorID = %s AND {match_column} = %s"
 			values = [vendor_id, part_number]
 		case 'like':
-			query = "SELECT ID FROM VendorProducts WHERE VendorID = %s AND PartNumber LIKE %s"
+			query = f"SELECT ID FROM VendorProducts WHERE VendorID = %s AND {match_column} LIKE %s"
 			values = [vendor_id, f'%{part_number}%']
 
 	existing = ascend.sql(query=query, values=values, as_dict=True)
@@ -91,13 +92,13 @@ def _new_product_match_count(vendor, part_number, part_number_similarity: str = 
 
 
 @frappe.whitelist()
-def vendor_product_match_count(vendor_id, part_number, part_number_similarity: str = 'equals', vendor=None, exclude_new_product=None) -> int:
+def vendor_product_match_count(vendor_id, part_number, part_number_similarity: str = 'equals', vendor=None, exclude_new_product=None, match_column: str = 'PartNumber') -> int:
 	"""Check whether a VendorProducts row already exists for this vendor, matching part_number
 	either exactly or via a wildcard LIKE depending on part_number_similarity. When `vendor` is
 	given, pending New Products of that vendor are counted too. Returns the number of matching rows."""
 
 	with MSSQLDatabase(get_default_ascend_database()) as ascend:
-		return _part_number_match_count(ascend, vendor_id, part_number, part_number_similarity, vendor, exclude_new_product)
+		return _part_number_match_count(ascend, vendor_id, part_number, part_number_similarity, vendor, exclude_new_product, match_column)
 
 
 PART_NUMBER_LIMIT = 23  # Inclusive bound. 23 characters is the max that fit on a 2in, 300dpi Swap Tag. Limit in the Ascend database is 50.

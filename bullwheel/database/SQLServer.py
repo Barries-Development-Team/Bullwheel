@@ -175,14 +175,16 @@ class MSSQLDatabase:
 
 	# ─── Health Check ─────────────────────────────────────────────────
 
-	def test_connection(self) -> str:
+	def test_connection(self, database_name: str | None = None) -> str:
 		"""Attempt to open a connection and execute a minimal query to verify
-		that the server is reachable and credentials are valid. Always closes
-		the connection before returning."""
+		that the server is reachable and credentials are valid. When database_name
+		is given, also verify the login can read that database's catalog. Always
+		closes the connection before returning."""
 		try:
 			self.connect()
+			database = database_name or self.current_database
 			self.sql(
-				query="SELECT 1",
+				query=f"SELECT TOP 1 1 FROM [{database}].sys.objects",
 				as_dict=False
 			)
 			return 'success'

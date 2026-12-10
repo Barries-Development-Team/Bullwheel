@@ -369,14 +369,11 @@ def scan_item(id: str, vendor: str):
 			'Description as description, EstCost as cost, MfgrPartNo as mpn, Brand as brand, '
 			'Color as color, StyleName as style_name, Size as size '
 			'FROM Products '
-			'WHERE UPC = %s OR [Store UPC] = %s OR MfgrPartNo = %s'
-		)
-
-		values = [id, id, id]
+			"WHERE UPC = '%s' OR [Store UPC] = '%s' OR MfgrPartNo = '%s'"
+		) % (id, id, id)
 
 		result = ascend.sql(
 			query=product_query,
-			values=values,
 			as_dict=True
 		)
 

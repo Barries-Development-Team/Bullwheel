@@ -17,6 +17,9 @@ Run it via the CLI — see bullwheel/commands.py:
     bench --site <site> introspect-schema --table Products --suggest --primary-key ID
 """
 
+import frappe
+
+from bullwheel.bullwheel_core import get_default_ascend_database
 from bullwheel.database.SQLServer import MSSQLDatabase
 
 
@@ -42,6 +45,13 @@ def introspect_table_schema(server_document, table_name):
 
 	with MSSQLDatabase(server_document) as database:
 		rows = database.sql(query, [table_name], as_dict=True)
+		# Row count, so a developer can tell a live table from an empty legacy one before mapping it.
+		row_count = database.sql(
+			f"EXEC sp_executesql N'SELECT COUNT(*) FROM {table_name}'",
+			as_dict=False,
+			pluck=True,
+		)
+		print(f"{table_name}: {row_count[0] if row_count else 0} rows")
 
 	schema = {}
 	for row in rows:
@@ -51,6 +61,13 @@ def introspect_table_schema(server_document, table_name):
 			"nullable": row["IS_NULLABLE"] == "YES",
 		}
 	return schema
+
+
+@frappe.whitelist()
+def get_table_schema(table_name: str) -> dict:
+	"""Desk endpoint for the schema helper: introspect an Ascend table on the default Ascend
+	server, so a developer can inspect columns from the browser instead of the bench CLI."""
+	return introspect_table_schema(get_default_ascend_database(), table_name)
 
 
 def format_schema_table(schema):

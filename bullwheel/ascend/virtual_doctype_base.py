@@ -500,8 +500,12 @@ class AbstractVirtualDocType(Document):
 			query_clauses.append(cls._build_join_clause())
 		# WHERE
 		query_clauses.append(cls._build_where_clause(values=values, filters=[(None, 'name', '=', identifier)]))
-		# ORDER BY
-		query_clauses.append('ORDER BY _identifier_rank, name')
+		# ORDER BY — within a rank, a record whose name is exactly the identifier comes first. The
+		# identifier is stripped of statement separators and comment markers before it is inlined.
+		cleaned_identifier = str(identifier).replace(';', '').replace('--', '').replace('%', '%%')
+		query_clauses.append(
+			f"ORDER BY _identifier_rank, CASE WHEN {cls._column_for('name')} = '{cleaned_identifier}' THEN 0 ELSE 1 END, name"
+		)
 
 		with MSSQLDatabase(get_default_ascend_database()) as db:
 			records = cls._collapse_related_values(db.sql(query=' '.join(query_clauses), values=values, as_dict=True))
@@ -583,10 +587,9 @@ class AbstractVirtualDocType(Document):
 
 			for start in range(0, len(unique_names), cls.MAX_BATCH_INSERT_SIZE):
 				chunk = unique_names[start:start + cls.MAX_BATCH_INSERT_SIZE]
-				placeholders = ', '.join(['(%s)'] * len(chunk))
+				rows = ', '.join(f"(N'{name}')" for name in chunk)
 				db.sql(
-					query=f"INSERT INTO #lookup_names (lookup_name) VALUES {placeholders}",
-					values=chunk,
+					query=f"INSERT INTO #lookup_names (lookup_name) VALUES {rows}",
 					as_dict=False
 				)
 
@@ -746,12 +749,16 @@ class AbstractVirtualDocType(Document):
 		if cls.JOIN_CONFIG is not None:
 			query_clauses.append(cls._build_join_clause())
 		query_clauses.append(f"INNER JOIN {related['from_sql']} ON {related['correlation_sql']}")
-		query_clauses.append(f"WHERE {name_column} IN %s AND {related['column_sql']} IN %s")
+		# The searched values are a small set of identifiers, so they are listed inline (quoted via
+		# repr, with '%' doubled for pymssql's formatting) and only the possibly large batch of names
+		# is bound.
+		search_value_list = ', '.join(repr(str(value)).replace('%', '%%') for value in search_values)
+		query_clauses.append(f"WHERE {name_column} IN %s AND {related['column_sql']} IN ({search_value_list})")
 
 		with MSSQLDatabase(get_default_ascend_database()) as db:
 			records = db.sql(
 				query=' '.join(query_clauses),
-				values=[tuple(names), tuple(search_values)],
+				values=[tuple(names)],
 				as_dict=True
 			)
 
@@ -792,8 +799,12 @@ class AbstractVirtualDocType(Document):
 		# WHERE
 		if filters or or_filters or cls.EXCLUDE_NULL_NAME:
 			query_clauses.append(cls._build_where_clause(values=values, filters=filters, or_filters=or_filters))
-		# ORDER BY (required before OFFSET/FETCH)
-		query_clauses.append(cls._build_order_by_clause(order_by) if order_by else 'ORDER BY (SELECT NULL)')
+		# ORDER BY (required before OFFSET/FETCH). An expression sort such as 'LEN(description) desc'
+		# has no single fieldname to resolve, so it is passed through as written.
+		if order_by and '(' in order_by:
+			query_clauses.append(f'ORDER BY {order_by}')
+		else:
+			query_clauses.append(cls._build_order_by_clause(order_by) if order_by else 'ORDER BY (SELECT NULL)')
 		# OFFSET/FETCH
 		query_clauses.append(cls._build_pagination_clause(start, page_length))
 		# With a row goal, SQL Server walks TABLE_NAME in arbitrary order running the EXISTS per
@@ -836,14 +847,20 @@ class AbstractVirtualDocType(Document):
 		query_clauses = []
 		values = []
 
-		# SELECT COUNT FROM
-		query_clauses.append (f'SELECT COUNT(*) AS count FROM {cls.TABLE_NAME}')
+		# SELECT COUNT FROM. With a limit (the list sidebar passes one when an exact count is not
+		# needed), only the first `limit` matching rows are counted.
+		if limit:
+			query_clauses.append(f'SELECT COUNT(*) AS count FROM (SELECT TOP {limit} 1 AS matched FROM {cls.TABLE_NAME}')
+		else:
+			query_clauses.append(f'SELECT COUNT(*) AS count FROM {cls.TABLE_NAME}')
 		# JOIN
 		if cls.JOIN_CONFIG is not None:
 			query_clauses.append(cls._build_join_clause())
 		# WHERE
 		if filters or or_filters or cls.EXCLUDE_NULL_NAME:
 			query_clauses.append(cls._build_where_clause(values=values, filters=filters, or_filters=or_filters))
+		if limit:
+			query_clauses.append(') AS limited')
 
 		with MSSQLDatabase(get_default_ascend_database()) as db:
 			records = db.sql(
