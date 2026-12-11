@@ -285,8 +285,17 @@ class AbstractVirtualDocType(Document):
 	@classmethod
 	def _build_pagination_clause(cls, start: int, page_length: int) -> str:
 		"""Build an OFFSET/FETCH pagination clause for SQL Server. Must follow an ORDER BY clause in the query.
-		For example, start=20 and page_length=80 skips the first 20 rows and returns the next 80."""
-		return f'OFFSET {start} ROWS FETCH NEXT {page_length} ROWS ONLY'
+		For example, start=20 and page_length=80 skips the first 20 rows and returns the next 80.
+
+		Both values are placed in the SQL text, and some Frappe entry points (e.g. frappe.client.get_list's
+		limit_start) hand them over uncast from the request, so each is converted to an int here and
+		anything that is not an integer is refused."""
+		try:
+			start = int(start)
+			page_length = int(page_length)
+		except (TypeError, ValueError):
+			frappe.throw(f"Invalid pagination for {cls.__name__}: start and page_length must be integers.")
+		return f'OFFSET {max(start, 0)} ROWS FETCH NEXT {page_length} ROWS ONLY'
 	
 	@classmethod
 	def _build_join_clause(cls) -> str:

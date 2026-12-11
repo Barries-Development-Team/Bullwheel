@@ -668,6 +668,41 @@ class UnitTestBuildOrderByClause(UnitTestCase):
 		self.assertEqual(result, 'ORDER BY description ASC')
 
 
+# ─── _build_pagination_clause ─────────────────────────────────────────────────
+
+
+class UnitTestBuildPaginationClause(UnitTestCase):
+
+	def test_integers(self):
+		result = _SimpleVirtualDocType._build_pagination_clause(20, 80)
+		self.assertEqual(result, 'OFFSET 20 ROWS FETCH NEXT 80 ROWS ONLY')
+
+	def test_numeric_strings_are_converted(self):
+		"""frappe.client.get_list passes limit_start/limit_page_length through uncast."""
+		result = _SimpleVirtualDocType._build_pagination_clause('20', '80')
+		self.assertEqual(result, 'OFFSET 20 ROWS FETCH NEXT 80 ROWS ONLY')
+
+	def test_negative_start_is_clamped_to_zero(self):
+		result = _SimpleVirtualDocType._build_pagination_clause(-5, 20)
+		self.assertEqual(result, 'OFFSET 0 ROWS FETCH NEXT 20 ROWS ONLY')
+
+	def test_non_integer_start_is_refused(self):
+		"""Request text must never reach the OFFSET clause."""
+		with self.assertRaises(frappe.ValidationError):
+			_SimpleVirtualDocType._build_pagination_clause('0 ROWS', 20)
+
+	def test_non_integer_page_length_is_refused(self):
+		with self.assertRaises(frappe.ValidationError):
+			_SimpleVirtualDocType._build_pagination_clause(0, '20 ROWS')
+
+	def test_non_scalar_values_are_refused(self):
+		"""A JSON request body can deliver a list or dict, which reportview does not cast."""
+		for start, page_length in ((['0'], 20), (0, {'a': 1}), (None, 20)):
+			with self.subTest(start=start, page_length=page_length):
+				with self.assertRaises(frappe.ValidationError):
+					_SimpleVirtualDocType._build_pagination_clause(start, page_length)
+
+
 # ─── _validate_and_clean_fields ───────────────────────────────────────────────
 
 

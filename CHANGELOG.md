@@ -2,6 +2,12 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
+## [1.2.8] - Unreleased
+
+### Security
+
+- Fixed a SQL injection in Ascend virtual DocType list views (such as Ascend Product), where the list start and page length were placed in the SQL Server query unchecked.
+
 ## [1.2.7] - Unreleased
 
 ### Bug Fixes
