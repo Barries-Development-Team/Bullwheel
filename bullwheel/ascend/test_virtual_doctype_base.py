@@ -1347,8 +1347,8 @@ class UnitTestFindByIdentifier(UnitTestCase):
 class UnitTestRelatedEchoMatchedIdentifier(UnitTestCase):
 
 	def test_record_found_by_part_number_echoes_the_part_number(self):
-		"""Frappe's Link check compares returned names with the typed value, so a product found by
-		part number must come back named by that part number."""
+		"""Data Import's batched Link check compares returned names with the raw input values, so a
+		product found by part number must come back named by that part number."""
 		fake_database = _fake_database([[{'name': 'SKU-A', 'matched_value': 'ABC-1'}]])
 		database_patch, server_patch = _patched_database(fake_database)
 		with database_patch, server_patch:
@@ -1378,6 +1378,50 @@ class UnitTestRelatedEchoMatchedIdentifier(UnitTestCase):
 				[{'name': 'SKU-A', 'upc': '111'}], {'%ski%'}
 			)
 		self.assertEqual(echoed[0]['name'], 'SKU-A')
+
+	def test_only_batched_name_lookups_are_collected(self):
+		"""Only 'name in [...]' (Data Import's batched check) echoes; every other name condition is
+		a single lookup whose caller wants the canonical name."""
+		collect = _RelatedFieldVirtualDocType._batched_name_lookup_values
+		self.assertEqual(collect([('Product', 'name', 'in', ['ABC-1', '111'])], None), {'ABC-1', '111'})
+		self.assertEqual(collect(None, [('Product', 'name', 'in', ['ABC-1'])]), {'ABC-1'})
+		self.assertEqual(collect({'name': ('in', ['ABC-1'])}, None), {'ABC-1'})
+		for filters in (
+			[('Product', 'name', '=', 'ABC-1')],
+			[('Product', 'name', 'like', '%ABC%')],
+			{'name': 'ABC-1'},
+			[('Product', 'vendor_part_numbers', 'in', ['ABC-1'])],
+		):
+			with self.subTest(filters=filters):
+				self.assertIsNone(collect(filters, None))
+
+	def _get_list(self, filters, responses):
+		fake_database = _fake_database(responses)
+		database_patch, server_patch = _patched_database(fake_database)
+		with database_patch, server_patch:
+			records = _RelatedFieldVirtualDocType.get_list(
+				doctype='Product', fields=['name'], filters=filters, start=0, page_length=20,
+				with_comment_count=False, save_user_settings=False,
+			)
+		return records, fake_database.calls
+
+	def test_single_name_lookup_returns_the_canonical_name(self):
+		"""Link validation (validate_link_and_fetch) sends 'name = <typed value>' and compares the
+		result with get_doc(...).name, the Store SKU — so a product found by part number must come
+		back by its Store SKU, with no extra echo query."""
+		records, calls = self._get_list(
+			[('Product', 'name', '=', 'ABC-1')], [[{'name': 'SKU-A', 'upc': '111'}]]
+		)
+		self.assertEqual([record.name for record in records], ['SKU-A'])
+		self.assertEqual(len(calls), 1)
+
+	def test_batched_name_lookup_echoes_the_matched_identifier(self):
+		records, calls = self._get_list(
+			[('Product', 'name', 'in', ['ABC-1'])],
+			[[{'name': 'SKU-A', 'upc': '111'}], [{'name': 'SKU-A', 'matched_value': 'ABC-1'}]],
+		)
+		self.assertEqual([record.name for record in records], ['ABC-1'])
+		self.assertEqual(len(calls), 2)
 
 
 class UnitTestValidateRelatedField(UnitTestCase):

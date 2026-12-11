@@ -2,13 +2,17 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
-## [1.2.8] - Unreleased
+## [1.2.8] - December 11, 2026
 
 ### Security
 
-- Fixed a SQL injection in Ascend virtual DocType list views (such as Ascend Product), where the list start and page length were placed in the SQL Server query unchecked.
+- Fixed a SQL injection in Ascend virtual DocType list views, where the list start and page length were placed in the SQL Server query unchecked.
 
-## [1.2.7] - Unreleased
+### Bug Fixes
+
+- Ascend Product Link fields now accept a UPC or vendor part number typed in directly, and switch it to the product's Store SKU. Previously the value was rejected as not found.
+
+## [1.2.7] - December 2, 2026
 
 ### Bug Fixes
 

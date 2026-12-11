@@ -674,29 +674,30 @@ class AbstractVirtualDocType(Document):
 		return {name: frappe._dict(row) for name, row in values_by_name.items() if row}
 
 	@classmethod
-	def _search_values_for_name_condition(cls, filters, or_filters) -> set | None:
-		"""Collect every value used in a condition on 'name' across `filters`/`or_filters`. Returns
-		None when there is no such condition, so callers can skip the echo-back step entirely."""
+	def _batched_name_lookup_values(cls, filters, or_filters) -> set | None:
+		"""Collect every value of a batched 'name in [...]' condition across `filters`/`or_filters`,
+		the shape whose caller needs _echo_matched_identifier. Any other condition on 'name' ('=',
+		'like', ...) is a single lookup whose caller wants the canonical name, so it is not
+		collected. Returns None when there is no batched lookup, so callers skip the echo entirely."""
 		values = set()
 		conditions = [*cls._normalize_filter_conditions(filters), *cls._normalize_filter_conditions(or_filters)]
 		for field, operator, value in conditions:
-			if field != 'name':
-				continue
-			if str(operator).lower() == 'in':
-				values.update(str(v) for v in value)
-			else:
-				values.add(str(value))
+			if field == 'name' and str(operator).lower() == 'in':
+				values.update(str(item) for item in value)
 		return values or None
 
 	@classmethod
 	def _echo_matched_identifier(cls, records: list, search_values: set) -> list:
 		"""Rewrite each record's 'name' to whichever of (name, *alternate name fields) actually
-		equals one of the searched values, instead of always the canonical primary key. Frappe's
-		batched Link-existence check (Column.validate_values) compares returned names against the
-		raw input strings via set membership, so a record found only via an alternate field (e.g.
-		UPC) must echo that value back as 'name' or it is reported as missing even though a match
-		was found. In-row fields are checked from the record itself; a related field's values are
-		not in the row, so records still unmatched are looked up with one query per related field."""
+		equals one of the searched values, instead of always the canonical primary key. Only for
+		batched 'name in [...]' lookups: Data Import's Link-existence check (Column.validate_values)
+		compares returned names against the raw input strings via set membership, so a record found
+		only via an alternate field (e.g. UPC) must echo that value back as 'name' or it is reported
+		as missing. A single 'name = X' lookup must not echo: Link validation
+		(frappe.client.validate_link_and_fetch) compares the search result with get_doc(...).name,
+		which is the canonical name, and the Link control then switches the field to it.
+		In-row fields are checked from the record itself; a related field's values are not in the
+		row, so records still unmatched are looked up with one query per related field."""
 		in_row_fields = ['name', *cls._in_row_alternate_name_fields()]
 		echoed = []
 		unmatched = []
@@ -782,7 +783,7 @@ class AbstractVirtualDocType(Document):
 		removed_field_count = original_field_count - len(fields)
 
 		alternate_name_fields = cls.alternate_name_fields()
-		search_values = cls._search_values_for_name_condition(filters, or_filters) if alternate_name_fields else None
+		search_values = cls._batched_name_lookup_values(filters, or_filters) if alternate_name_fields else None
 		select_fields = fields
 		if search_values:
 			# Related alternate fields stay out: _echo_matched_identifier looks them up separately.
