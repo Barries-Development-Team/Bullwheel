@@ -74,3 +74,13 @@ class UnitTestChargerTagTemplate(UnitTestCase):
 		zpl = _render("Charger Tag - Default", frappe._dict(charger_number=12), quantity=3)
 		self.assertIn("Charger #12", zpl)
 		self.assertIn("^PQ3", zpl)
+
+
+class UnitTestBssTagTemplate(UnitTestCase):
+
+	def test_renders_the_number_barcode_size_and_quantity(self):
+		zpl = _render("BSS Tag - Default", frappe._dict(tag_number=1042, size="27.5"), quantity=3)
+		self.assertEqual(zpl.count("^FD1042^FS"), 2)  # the printed number and the barcode
+		self.assertIn("^BCN", zpl)
+		self.assertIn("^FD27.5^FS", zpl)
+		self.assertIn("^PQ3", zpl)

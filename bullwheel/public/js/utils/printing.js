@@ -17,11 +17,13 @@ const BROWSER_PRINT_SERVICE_URL = 'http://127.0.0.1:9110/print';
 // settings namespace, keyed by print media type so one remembered printer can serve
 // every slot that shares that media (see show_print_dialog).
 const PRINTER_SETTINGS_DOCTYPE = 'Label Printer';
-// Bullwheel Settings ▸ Printing ▸ Labels slot used by show_charger_tag_dialog.
-const CHARGER_TAG_SLOT = 'charger_tag';
-// Most charger numbers one print may cover, so a mistyped range cannot empty a label roll.
-// Keep in step with MAXIMUM_CHARGER_TAG_NUMBERS in label_printing/__init__.py.
-const MAXIMUM_CHARGER_TAG_NUMBERS = 500;
+// Key in that bucket for labels that print on any media. Kept apart from the media type
+// keys so choosing a printer for one never changes the default for type-specific labels.
+// The Swap Tag Block (Custom HTML Block fixture) uses the same key.
+const ANY_MEDIA_PRINTER_KEY = 'Any Media';
+// Most numbers one numbered-tag print may cover, so a mistyped range cannot empty a label roll.
+// Keep in step with MAXIMUM_TAG_NUMBERS in label_printing/__init__.py.
+const MAXIMUM_TAG_NUMBERS = 500;
 
 // ── Items contract ──────────────────────────────────────────────────────────────
 //
@@ -92,7 +94,8 @@ async function prepare_printer_picker(slot) {
 	// plus enabled printers only, and pre-filled with the last printer the user
 	// printed with for that media type — remembered per user, per media type,
 	// since one physical printer often serves several slots that share a media
-	// type (e.g. Ascend Tag and Warehouse Location are both Direct Thermal).
+	// type (e.g. Ascend Tag and Warehouse Location are both Direct Thermal). Labels
+	// that recommend no media offer every enabled printer and share one remembered choice.
 	const [recommended_media, saved_printers] = await Promise.all([
 		frappe.call({ method: 'bullwheel.label_printing.get_recommended_print_media', args: { slot } })
 			.then((response) => response.message),
@@ -101,11 +104,13 @@ async function prepare_printer_picker(slot) {
 
 	let selected_printer_info = null;
 	let default_printer;
-	const last_printer = recommended_media && saved_printers[recommended_media];
+	const last_printer = saved_printers[recommended_media || ANY_MEDIA_PRINTER_KEY];
 	if (last_printer) {
 		const printer_info = await frappe.db.get_value('Label Printer', last_printer, ['disabled', 'type'])
 			.then((response) => response.message);
-		if (printer_info && !printer_info.disabled && printer_info.type === recommended_media) {
+		const is_media_compatible = !recommended_media || printer_info?.type === recommended_media;
+		// A deleted printer comes back without fields, so check for an explicit 0.
+		if (printer_info?.disabled === 0 && is_media_compatible) {
 			default_printer = last_printer;
 			selected_printer_info = printer_info;
 		}
@@ -155,12 +160,9 @@ async function prepare_printer_picker(slot) {
 	const remember = (printer_name) => {
 		// Fire-and-forget: remembering the choice for next time shouldn't delay
 		// sending the print job.
-		if (selected_printer_info && selected_printer_info.type) {
-			frappe.model.user_settings.save(
-				PRINTER_SETTINGS_DOCTYPE,
-				selected_printer_info.type,
-				printer_name
-			);
+		const settings_key = recommended_media ? selected_printer_info?.type : ANY_MEDIA_PRINTER_KEY;
+		if (settings_key) {
+			frappe.model.user_settings.save(PRINTER_SETTINGS_DOCTYPE, settings_key, printer_name);
 		}
 	};
 
@@ -247,30 +249,31 @@ async function show_print_dialog({ title, items, slot, on_submit }) {
 // add_print_button, while still reusing its printer-memory and quantity-editing UX.
 bullwheel.printing.show_print_dialog = show_print_dialog;
 
-function charger_range_problem(first_number, last_number) {
-	// Return why a charger number range cannot be printed, or null when it is valid.
+function number_range_problem(first_number, last_number) {
+	// Return why a tag number range cannot be printed, or null when it is valid.
 	if (first_number < 1 || last_number < 1) {
-		return __('Enter a first and last charger number of 1 or higher.');
+		return __('Enter a first and last number of 1 or higher.');
 	}
 	if (last_number < first_number) {
-		return __('The last charger number must not be lower than the first.');
+		return __('The last number must not be lower than the first.');
 	}
-	if (last_number - first_number + 1 > MAXIMUM_CHARGER_TAG_NUMBERS) {
-		return __('At most {0} charger numbers can be printed at once.', [MAXIMUM_CHARGER_TAG_NUMBERS]);
+	if (last_number - first_number + 1 > MAXIMUM_TAG_NUMBERS) {
+		return __('At most {0} numbers can be printed at once.', [MAXIMUM_TAG_NUMBERS]);
 	}
 	return null;
 }
 
-// Ask for a range of charger numbers and a quantity for each, then print one Charger Tag
-// label per number. Chargers have no DocType, so this has its own dialog and server method
-// instead of going through the items contract.
-bullwheel.printing.show_charger_tag_dialog = async function () {
-	const printer_picker = await prepare_printer_picker(CHARGER_TAG_SLOT);
+async function show_numbered_tag_dialog({ title, label, slot, method, with_size = false }) {
+	// Ask for a range of numbers and a quantity for each — plus a required size for each
+	// when `with_size` is set — then print one label per number. Numbered tags have no
+	// DocType, so they have their own dialog and server methods instead of going through
+	// the items contract.
+	const printer_picker = await prepare_printer_picker(slot);
 
 	let dialog;
 	let applied_range = '';
 	let applied_quantity = 1;
-	// The last non-empty set of rows, so edited quantities survive passing through an
+	// The last non-empty set of rows, so edited rows survive passing through an
 	// invalid range (e.g. raising the first number before the last).
 	let retained_rows = [];
 
@@ -283,7 +286,7 @@ bullwheel.printing.show_charger_tag_dialog = async function () {
 	};
 
 	// Bring the table in line with the fields above it, acting only on what changed so the
-	// user's own quantity edits and row deletions are left alone. Returns the problem with
+	// user's own edits and row deletions are left alone. Returns the problem with
 	// the range, or null. Runs on every field change and again on Print, because an Int
 	// field's change may still be pending when Print is clicked straight from it.
 	const synchronize_rows = () => {
@@ -293,13 +296,14 @@ bullwheel.printing.show_charger_tag_dialog = async function () {
 		const quantity = is_quantity_blank ? applied_quantity : Math.max(cint(quantity_value), 0);
 		if (quantity !== applied_quantity) {
 			applied_quantity = quantity;
-			retained_rows = [];
-			set_rows(grid.get_data().map((row) => ({ ...row, quantity })));
+			const apply_quantity = (row) => ({ ...row, quantity });
+			retained_rows = retained_rows.map(apply_quantity);
+			set_rows(grid.get_data().map(apply_quantity));
 		}
 
 		const first_number = cint(dialog.get_value('first_number'));
 		const last_number = cint(dialog.get_value('last_number'));
-		const problem = charger_range_problem(first_number, last_number);
+		const problem = number_range_problem(first_number, last_number);
 		const range = `${first_number}-${last_number}`;
 		if (range === applied_range) {
 			return problem;
@@ -314,13 +318,15 @@ bullwheel.printing.show_charger_tag_dialog = async function () {
 			return problem;
 		}
 
-		const quantities = new Map(retained_rows.map((row) => [row.number, row.quantity]));
+		const rows_by_number = new Map(retained_rows.map((row) => [row.number, row]));
 		const rows = [];
 		for (let number = first_number; number <= last_number; number++) {
+			const retained_row = rows_by_number.get(number);
 			rows.push({
 				idx: rows.length + 1,
 				number: number,
-				quantity: quantities.has(number) ? quantities.get(number) : applied_quantity,
+				size: retained_row ? retained_row.size : '',
+				quantity: retained_row ? retained_row.quantity : applied_quantity,
 			});
 		}
 		set_rows(rows);
@@ -338,8 +344,20 @@ bullwheel.printing.show_charger_tag_dialog = async function () {
 		}
 	};
 
+	const size_columns = with_size
+		? [
+				{
+					label: __('Size'),
+					fieldname: 'size',
+					fieldtype: 'Data',
+					in_list_view: 1,
+					columns: 3,
+				},
+			]
+		: [];
+
 	dialog = new frappe.ui.Dialog({
-		title: __('Print Charger Tags'),
+		title: __(title),
 		fields: [
 			printer_picker.field,
 			{ fieldtype: 'Section Break' },
@@ -383,14 +401,15 @@ bullwheel.printing.show_charger_tag_dialog = async function () {
 						fieldtype: 'Int',
 						in_list_view: 1,
 						read_only: 1,
-						columns: 5,
+						columns: with_size ? 3 : 5,
 					},
+					...size_columns,
 					{
 						label: __('Quantity'),
 						fieldname: 'quantity',
 						fieldtype: 'Int',
 						in_list_view: 1,
-						columns: 4,
+						columns: with_size ? 3 : 4,
 					},
 				],
 			},
@@ -404,28 +423,72 @@ bullwheel.printing.show_charger_tag_dialog = async function () {
 			}
 
 			// Read the grid rather than `values`, which was collected before synchronizing.
-			const items = dialog.fields_dict.items.grid
+			const printable_rows = dialog.fields_dict.items.grid
 				.get_data()
-				.filter((row) => cint(row.quantity) > 0)
-				.map((row) => ({ name: row.number, quantity: cint(row.quantity) }));
-			if (!items.length) {
+				.filter((row) => cint(row.quantity) > 0);
+			if (!printable_rows.length) {
 				show_warning(__('Every number was removed or set to quantity 0 — nothing to print.'));
 				return;
 			}
 
+			const get_size = (row) => cstr(row.size).trim();
+			if (with_size) {
+				const unsized_numbers = printable_rows.filter((row) => !get_size(row)).map((row) => row.number);
+				if (unsized_numbers.length) {
+					const listed_numbers = unsized_numbers.slice(0, 5).join(', ');
+					show_warning(
+						unsized_numbers.length > 5
+							? __('Enter a size for every number. Missing: {0} and {1} more.', [
+									listed_numbers,
+									unsized_numbers.length - 5,
+								])
+							: __('Enter a size for every number. Missing: {0}.', [listed_numbers])
+					);
+					return;
+				}
+			}
+
+			const items = printable_rows.map((row) => ({
+				name: row.number,
+				quantity: cint(row.quantity),
+				...(with_size ? { size: get_size(row) } : {}),
+			}));
+
 			dialog.hide();
 			printer_picker.remember(values.printer);
 			bullwheel.printing.send_print_request({
-				method: 'bullwheel.label_printing.print_charger_tags',
+				method: method,
 				printer_name: values.printer,
-				slot: CHARGER_TAG_SLOT,
+				slot: slot,
 				items: items,
-				label: 'Charger Tags',
+				label: label,
 			});
 		},
 	});
 
 	dialog.show();
+}
+
+// Print one Charger Tag label per charger number in a range.
+bullwheel.printing.show_charger_tag_dialog = function () {
+	return show_numbered_tag_dialog({
+		title: 'Print Charger Tags',
+		label: 'Charger Tags',
+		slot: 'charger_tag',
+		method: 'bullwheel.label_printing.print_charger_tags',
+	});
+};
+
+// Print one BSS Tag label per rental item number in a range, each with its own size (ski
+// length, shoe size, etc.).
+bullwheel.printing.show_bss_tag_dialog = function () {
+	return show_numbered_tag_dialog({
+		title: 'Print BSS Tags',
+		label: 'BSS Tags',
+		slot: 'bss_tag',
+		method: 'bullwheel.label_printing.print_bss_tags',
+		with_size: true,
+	});
 };
 
 // Send a print job for already-resolved items to an already-chosen printer. Exposed

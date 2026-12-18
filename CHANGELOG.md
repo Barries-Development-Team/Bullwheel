@@ -2,13 +2,12 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
-## [Unreleased]
+## [1.2.8] - December 18, 2026
 
 ### Changes
 
-- Added a Print Charger Tags dialog to the Charger and BSS Tagging block, which prints a range of charger numbers with a quantity for each.
-
-## [1.2.8] - December 18, 2026
+- Added Charger and BSS Tag printing to the Label Printing Workspace.
+- Zebra Printer Labels can now have a Recommended Print Media of None, for labels that print on either media type.
 
 ### Security
 
