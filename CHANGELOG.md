@@ -4,6 +4,11 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 
 ## [1.2.8] - December 18, 2026
 
+### Changes
+
+- Added Charger and BSS Tag printing to the Label Printing Workspace.
+- Zebra Printer Labels can now have a Recommended Print Media of None, for labels that print on either media type.
+
 ### Security
 
 - Fixed a SQL injection in Ascend virtual DocType list views, where the list start and page length were placed in the SQL Server query unchecked.

@@ -12,6 +12,18 @@ from bullwheel.label_printing.ZebraPrinter import ZebraPrinter
 from bullwheel.label_printing.exceptions import *
 from bullwheel.label_printing.resolution import resolve_print_items
 
+# Bullwheel Settings label slots for numbered tags, which have no DocType behind them.
+CHARGER_TAG_SLOT = "charger_tag"
+BSS_TAG_SLOT = "bss_tag"
+
+# Most numbers one numbered-tag request may print, so a mistyped range cannot empty a label
+# roll. Keep in step with MAXIMUM_TAG_NUMBERS in public/js/utils/printing.js.
+MAXIMUM_TAG_NUMBERS = 500
+
+# The Recommended Print Media option on Zebra Printer Label meaning "prints on either type".
+ANY_PRINT_MEDIA_OPTION = "None"
+
+
 def describe_status_problems(status: dict) -> list:
 	"""Translate the ~HS status flags into human-readable problem descriptions,
 	returning an empty list when the printer reports no known problems."""
@@ -70,15 +82,55 @@ def test_connection(**kwargs):
 @frappe.whitelist()
 def get_recommended_print_media(slot: str):
 	"""Return the Recommended Print Media configured on the Zebra Printer Label for
-	`slot`, or None when the label has none set or the slot itself has no label
-	configured yet. Lets the print dialog filter the printer picker to physically
+	`slot`, or None when any media will do: the label's value is blank or the "None"
+	option, or the slot itself has no label configured yet. Lets the print dialog filter the printer picker to physically
 	compatible hardware without requiring the calling user to have read access to
 	Bullwheel Settings or Zebra Printer Label."""
 	try:
 		label = get_label(slot)
 	except PrintLabelNotConfigured:
 		return None
+	if label.recommended_print_media == ANY_PRINT_MEDIA_OPTION:
+		return None
 	return label.recommended_print_media or None
+
+
+def get_configured_label(slot: str):
+	"""Return the Zebra Printer Label configured for `slot`, throwing a user-facing
+	message when Bullwheel Settings has none."""
+	try:
+		return get_label(slot)
+	except PrintLabelNotConfigured:
+		frappe.throw(f"No label is configured for '{slot}' in Bullwheel Settings ▸ Printing ▸ Labels.")
+
+
+def get_enabled_printer(printer_name: str):
+	"""Return the named Label Printer, throwing if it is disabled."""
+	printer_document = frappe.get_doc("Label Printer", printer_name)
+	if printer_document.disabled:
+		frappe.throw(f"Label Printer '{printer_name}' is disabled and cannot be used for printing.")
+	return printer_document
+
+
+def deliver_zpl(printer_document, printer_name: str, zpl: str) -> dict:
+	"""Send rendered ZPL to a Network or USB printer, or hand it back to the client for a
+	Browser printer, which the server cannot reach. Returns the print outcome."""
+	if printer_document.connection_method == "Browser":
+		return {
+			"status": "browser",
+			"printer": printer_name,
+			"media_type": printer_document.type,
+			"dpi": printer_document.dpi,
+			"zpl": zpl,
+		}
+
+	try:
+		with ZebraPrinter(printer_document) as printer:
+			printer.send(zpl)
+	except PrinterConnectionError:
+		return {"status": "connection error", "printer": printer_name}
+
+	return {"status": "success", "printer": printer_name}
 
 
 def render_label_zpl(printer_document, slot: str, items: list, doctype: str = None) -> str:
@@ -86,10 +138,7 @@ def render_label_zpl(printer_document, slot: str, items: list, doctype: str = No
 	Label configured for `slot` once per item with its own quantity, returning the
 	concatenated ZPL. Throws, rendering nothing, if the slot has no label or any item
 	cannot be resolved."""
-	try:
-		label = get_label(slot)
-	except PrintLabelNotConfigured:
-		frappe.throw(f"No label is configured for '{slot}' in Bullwheel Settings ▸ Printing ▸ Labels.")
+	label = get_configured_label(slot)
 
 	target_doctypes = [row.target_doctype for row in (label.get("target_doctypes") or [])]
 	resolved_items, failure_messages = resolve_print_items(
@@ -142,27 +191,77 @@ def print_labels(printer_name: str, slot: str, items, doctype: str = None):
 	if not items:
 		frappe.throw("No items were provided to print.")
 
-	printer_document = frappe.get_doc("Label Printer", printer_name)
-	if printer_document.disabled:
-		frappe.throw(f"Label Printer '{printer_name}' is disabled and cannot be used for printing.")
-
+	printer_document = get_enabled_printer(printer_name)
 	zpl = render_label_zpl(printer_document, slot, items, doctype)
+	return deliver_zpl(printer_document, printer_name, zpl)
 
-	if printer_document.connection_method == "Browser":
-		return {
-			"status": "browser",
-			"printer": printer_name,
-			"media_type": printer_document.type,
-			"dpi": printer_document.dpi,
-			"zpl": zpl,
-		}
 
-	try:
-		with ZebraPrinter(printer_document) as printer:
-			printer.send(zpl)
-	except PrinterConnectionError:
-		return {"status": "connection error", "printer": printer_name}
-	except Exception as error:
-		raise error
+def parse_numbered_tag_items(items: list, require_size: bool = False) -> list[dict]:
+	"""Validate requested numbered tags and return them as {number, size, quantity} dicts.
+	An absent quantity means one copy and a quantity below 1 skips the number, matching
+	resolve_print_items. Throws if any item is invalid — or, with `require_size`, if any
+	printed item has a blank size — so a bad request prints nothing."""
+	if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+		frappe.throw("Tags must be given as a list of numbers and quantities.")
+	if len(items) > MAXIMUM_TAG_NUMBERS:
+		frappe.throw(f"At most {MAXIMUM_TAG_NUMBERS} numbers can be printed at once.")
 
-	return {"status": "success", "printer": printer_name}
+	tags = []
+	for item in items:
+		number_text = str(item.get("name") or "").strip()
+		if not number_text.isdecimal() or int(number_text) < 1:
+			frappe.throw(
+				f"Nothing was printed. '{frappe.utils.escape_html(number_text)}' is not a valid tag number."
+			)
+		quantity = 1 if item.get("quantity") is None else frappe.utils.cint(item.get("quantity"))
+		if quantity < 1:
+			continue
+		size = frappe.utils.cstr(item.get("size")).strip()
+		if require_size and not size:
+			frappe.throw(f"Nothing was printed. Number {int(number_text)} has no size.")
+		tags.append({"number": int(number_text), "size": size, "quantity": quantity})
+
+	if not tags:
+		frappe.throw("No tags to print.")
+	return tags
+
+
+def print_numbered_tags(printer_name: str, slot: str, items, build_document, require_size: bool = False) -> dict:
+	"""Render the label configured for `slot` once per requested number and deliver the
+	concatenated ZPL in one transmission. Numbered tags have no DocType, so there is no
+	document to resolve: `build_document` turns each parsed tag into the stand-in fields
+	the slot's template reads as `doc`."""
+	if isinstance(items, str):
+		items = frappe.parse_json(items)
+
+	tags = parse_numbered_tag_items(items, require_size)
+	printer_document = get_enabled_printer(printer_name)
+	label = get_configured_label(slot)
+
+	zpl = "".join(
+		label.render(frappe._dict(build_document(tag)), printer_document, tag["quantity"]) for tag in tags
+	)
+	return deliver_zpl(printer_document, printer_name, zpl)
+
+
+@frappe.whitelist()
+def print_charger_tags(printer_name: str, items):
+	"""Print one Charger Tag per charger number. `items` is a list (or JSON string) of
+	{name, quantity?} dicts, where `name` is the charger number."""
+	return print_numbered_tags(
+		printer_name, CHARGER_TAG_SLOT, items, lambda tag: {"charger_number": tag["number"]}
+	)
+
+
+@frappe.whitelist()
+def print_bss_tags(printer_name: str, items):
+	"""Print one BSS Tag per rental item number. `items` is a list (or JSON string) of
+	{name, size, quantity?} dicts, where `name` is the tag number and `size` is free text
+	such as a ski length or shoe size."""
+	return print_numbered_tags(
+		printer_name,
+		BSS_TAG_SLOT,
+		items,
+		lambda tag: {"tag_number": tag["number"], "size": tag["size"]},
+		require_size=True,
+	)

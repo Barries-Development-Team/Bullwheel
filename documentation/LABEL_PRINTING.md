@@ -54,9 +54,11 @@ Mixed content is not a problem: browsers treat `http://127.0.0.1` as a trustwort
 
 ## Label templates and slots
 
-ZPL layouts live in **`Zebra Printer Label`** records as Jinja templates (`zpl` Text field). The template receives `doc` (the resolved source document), `printer` (for `dpi`), `label` (for `width`/`height`), and `quantity` (emit it as `^PQ{{ quantity }}`). Saving a template that lacks `^XA`, `^XZ` or `^PQ{{ quantity }}` (outside Jinja comments) is refused — see `REQUIRED_ZPL_COMMANDS` in `zebra_printer_label.py`. Which template a print request uses is data-driven: **Bullwheel Settings ▸ Printing ▸ Labels** has one Link field per *slot* — `ascend_tag`, `online_tag`, `swap_tag`, `warehouse_location` — each pointing at a `Zebra Printer Label`.
+ZPL layouts live in **`Zebra Printer Label`** records as Jinja templates (`zpl` Text field). The template receives `doc` (the resolved source document), `printer` (for `dpi`), `label` (for `width`/`height`), and `quantity` (emit it as `^PQ{{ quantity }}`). Saving a template that lacks `^XA`, `^XZ` or `^PQ{{ quantity }}` (outside Jinja comments) is refused — see `REQUIRED_ZPL_COMMANDS` in `zebra_printer_label.py`. Which template a print request uses is data-driven: **Bullwheel Settings ▸ Printing ▸ Labels** has one Link field per *slot* — `ascend_tag`, `online_tag`, `swap_tag`, `warehouse_location`, `charger_tag`, `bss_tag` — each pointing at a `Zebra Printer Label`.
 
 **`target_doctypes`** (Table MultiSelect on `Zebra Printer Label`) declares which DocTypes the template is designed to render — one template may serve several DocTypes as long as the field names its Jinja reads exist on all of them. When set, print requests whose items do not resolve to one of these DocTypes are rejected *before anything prints*; when empty, any document is accepted. The list also stops resolution early: a doctype the label explicitly targets is printable as-is, even if it declares a resolution field of its own.
+
+**`recommended_print_media`** (Select on `Zebra Printer Label`) controls which printers the print dialogs offer. `Direct Thermal` or `Thermal Transfer` limits the list to enabled printers of that type. `None` (or blank) means the label prints on either, so every enabled printer is offered. `get_recommended_print_media` returns null for both. Each user's last printer is remembered per media type, with a separate `Any Media` entry shared by labels that recommend none.
 
 ## Label Printing Framework
 
@@ -95,7 +97,7 @@ The client therefore never round-trips to translate a selection: it sends whatev
 
 ### Server entry point: `print_labels`
 
-`bullwheel.label_printing.print_labels` — the only print entry point; never touch `ZebraPrinter` from client code.
+`bullwheel.label_printing.print_labels` — the print entry point for anything backed by a document (numbered tags have their own methods, below); never touch `ZebraPrinter` from client code.
 
 | Argument | Meaning |
 |---|---|
@@ -107,6 +109,19 @@ The client therefore never round-trips to translate a selection: it sends whatev
 Duplicate items resolving to the same native document are fetched once and rendered per requested quantity; all rendered ZPL is concatenated and sent in a single transmission. Rendering lives in `render_label_zpl(printer_document, slot, items, doctype)`; `print_labels` adds the guards and the transport.
 
 Return value — `{"status": "success" | "connection error", "printer"}` for Network/USB, or `{"status": "browser", "printer", "media_type", "dpi", "zpl"}` for Browser. `send_print_request` handles all three: it forwards Browser jobs to the local service, shows red on a connection error or a service failure, and green otherwise. Its promise resolves only after that, so post-print work can be chained with `.then()`.
+
+### Numbered tags: `print_charger_tags` and `print_bss_tags`
+
+Chargers and BSS rental items have no DocType, so their numbered tags skip item resolution. Each method takes `(printer_name, items)` with at most 500 items, renders its slot's label once per number with a stand-in `doc`, and returns the same result as `print_labels`. Any invalid item means nothing prints.
+
+| Method | Slot | Items | Template reads |
+|---|---|---|---|
+| `bullwheel.label_printing.print_charger_tags` | `charger_tag` | `{name: <number>, quantity?}` | `doc.charger_number` |
+| `bullwheel.label_printing.print_bss_tags` | `bss_tag` | `{name: <number>, size, quantity?}` | `doc.tag_number`, `doc.size` |
+
+`size` is free text (ski length, shoe size, etc.) and is required for every BSS tag printed. Both methods are thin wrappers around `print_numbered_tags`.
+
+The client side is `bullwheel.printing.show_charger_tag_dialog()` and `show_bss_tag_dialog()`, opened by the **Charger and BSS Tagging** Custom HTML Block. The user enters a first and last number, and the table gets one row per number. **Quantity for All** overwrites every row's quantity; individual rows can then be edited, or skipped with quantity 0 or by deleting them. The BSS table also has a **Size** column.
 
 ### Client utilities (`bullwheel.printing`)
 

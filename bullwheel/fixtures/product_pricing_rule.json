@@ -16,5 +16,14 @@
   "name": "SWAP-50-ONLINE-40-OFF",
   "online_percentage": 0.4,
   "swap_percentage": 0.5
+ },
+ {
+  "charm_price": ".95",
+  "docstatus": 0,
+  "doctype": "Product Pricing Rule",
+  "modified": "2026-08-12 14:31:52.501897",
+  "name": "Online 40- Swap 60 -off",
+  "online_percentage": 0.4,
+  "swap_percentage": 0.6
  }
 ]
