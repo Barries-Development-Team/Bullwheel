@@ -1,7 +1,6 @@
 {
- "app": "bullwheel",
  "charts": [],
- "content": "[{\"id\":\"TPSYDXDUlp\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\">Warehouse Home</span>\",\"col\":12}},{\"id\":\"0_SPhiFkLC\",\"type\":\"custom_block\",\"data\":{\"custom_block_name\":\"Inventory\",\"col\":6}},{\"id\":\"6c_cEluwVp\",\"type\":\"custom_block\",\"data\":{\"custom_block_name\":\"Warehouse Locations\",\"col\":5}}]",
+ "content": "[{\"id\": \"TPSYDXDUlp\", \"type\": \"header\", \"data\": {\"text\": \"\\u003cspan class=\\\"h4\\\"\\u003eWarehouse Home\\u003c/span\\u003e\", \"col\": 12}}, {\"id\": \"0_SPhiFkLC\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Inventory\", \"col\": 6}}, {\"id\": \"6c_cEluwVp\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Warehouse Locations\", \"col\": 5}}]",
  "creation": "2026-07-07 11:25:44.131551",
  "custom_blocks": [
   {
@@ -23,7 +22,7 @@
  "label": "Warehouse",
  "link_type": "DocType",
  "links": [],
- "modified": "2026-07-20 15:41:37.918721",
+ "modified": "2026-12-18 11:25:41.297709",
  "modified_by": "Administrator",
  "module": "Warehouse",
  "name": "Warehouse",
@@ -34,6 +33,7 @@
  "roles": [],
  "sequence_id": 0.0,
  "shortcuts": [],
+ "standard": 1,
  "title": "Warehouse",
  "type": "Workspace"
 }
