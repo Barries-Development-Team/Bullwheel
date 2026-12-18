@@ -14,6 +14,7 @@
   "tab_2_tab",
   "labels_section",
   "ascend_tag",
+  "charger_tag",
   "online_tag",
   "swap_tag",
   "warehouse_location"
@@ -89,13 +90,19 @@
    "fieldtype": "Link",
    "label": "Ascend Tag",
    "options": "Zebra Printer Label"
+  },
+  {
+   "fieldname": "charger_tag",
+   "fieldtype": "Link",
+   "label": "Charger Tag",
+   "options": "Zebra Printer Label"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-23 12:00:00.000000",
+ "modified": "2026-12-18 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Bullwheel Core",
  "name": "Bullwheel Settings",

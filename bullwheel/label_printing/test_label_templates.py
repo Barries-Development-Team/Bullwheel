@@ -34,10 +34,10 @@ def _fixture_label(name):
 	return next(label for label in frappe.get_file_json(FIXTURE_PATH) if label["name"] == name)
 
 
-def _render(label_name, document):
+def _render(label_name, document, quantity=1):
 	label = _fixture_label(label_name)
 	return frappe.render_template(
-		label["zpl"], {"doc": document, "printer": PRINTER, "label": frappe._dict(width=label["width"], height=label["height"]), "quantity": 1}
+		label["zpl"], {"doc": document, "printer": PRINTER, "label": frappe._dict(width=label["width"], height=label["height"]), "quantity": quantity}
 	)
 
 
@@ -66,3 +66,11 @@ class UnitTestLabelTemplatesPrintNewProducts(UnitTestCase):
 		unpriced = frappe._dict(PENDING_NEW_PRODUCT_SHAPE, swap_price=0)
 		with self.assertRaises(frappe.ValidationError):
 			_render("Swap Tag - Default", unpriced)
+
+
+class UnitTestChargerTagTemplate(UnitTestCase):
+
+	def test_renders_the_charger_number_and_quantity(self):
+		zpl = _render("Charger Tag - Default", frappe._dict(charger_number=12), quantity=3)
+		self.assertIn("Charger #12", zpl)
+		self.assertIn("^PQ3", zpl)

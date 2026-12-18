@@ -17,6 +17,11 @@ const BROWSER_PRINT_SERVICE_URL = 'http://127.0.0.1:9110/print';
 // settings namespace, keyed by print media type so one remembered printer can serve
 // every slot that shares that media (see show_print_dialog).
 const PRINTER_SETTINGS_DOCTYPE = 'Label Printer';
+// Bullwheel Settings ▸ Printing ▸ Labels slot used by show_charger_tag_dialog.
+const CHARGER_TAG_SLOT = 'charger_tag';
+// Most charger numbers one print may cover, so a mistyped range cannot empty a label roll.
+// Keep in step with MAXIMUM_CHARGER_TAG_NUMBERS in label_printing/__init__.py.
+const MAXIMUM_CHARGER_TAG_NUMBERS = 500;
 
 // ── Items contract ──────────────────────────────────────────────────────────────
 //
@@ -79,21 +84,11 @@ function normalize_items(items) {
 		.filter(Boolean);
 }
 
-async function show_print_dialog({ title, items, slot, on_submit }) {
-	// Ask which configured Label Printer to send to and let the user set a
-	// per-item quantity. Deleting a row or setting its quantity to 0 both mean
-	// "skip this item".
-	const rows = items.map((item, index) => ({
-		idx: index + 1,
-		item_label: item.label,
-		quantity: item.quantity,
-		// Hidden keys ride along untouched: the grid hands back these same row
-		// objects, so the doctype/name survive the user's quantity edits.
-		doctype: item.doctype,
-		docname: item.name,
-	}));
-
-	// The printer picker is filtered to the label's recommended media (when set)
+async function prepare_printer_picker(slot) {
+	// Build the Label Printer dialog field shared by every print dialog. Returns the
+	// field definition plus `remember(printer_name)`, to be called when the user prints.
+	//
+	// The picker is filtered to the label's recommended media (when set)
 	// plus enabled printers only, and pre-filled with the last printer the user
 	// printed with for that media type — remembered per user, per media type,
 	// since one physical printer often serves several slots that share a media
@@ -116,49 +111,82 @@ async function show_print_dialog({ title, items, slot, on_submit }) {
 		}
 	}
 
+	const field = {
+		label: __('Printer'),
+		fieldname: 'printer',
+		fieldtype: 'Link',
+		options: 'Label Printer',
+		reqd: 1,
+		default: default_printer,
+		get_query: () => ({
+			filters: {
+				disabled: 0,
+				...(recommended_media ? { type: recommended_media } : {}),
+			},
+		}),
+		async onchange() {
+			const printer_name = this.get_value();
+			if (!printer_name) {
+				selected_printer_info = null;
+				return;
+			}
+			selected_printer_info = await frappe.db
+				.get_value('Label Printer', printer_name, ['disabled', 'type'])
+				.then((response) => response.message);
+
+			if (selected_printer_info.disabled) {
+				frappe.show_alert({
+					message: __('{0} is disabled and cannot be used for printing.', [printer_name]),
+					indicator: 'orange',
+				});
+			} else if (recommended_media && selected_printer_info.type !== recommended_media) {
+				frappe.show_alert({
+					message: __('{0} is a {1} printer, but this label recommends {2}.', [
+						printer_name,
+						selected_printer_info.type,
+						recommended_media,
+					]),
+					indicator: 'orange',
+				});
+			}
+		},
+	};
+
+	const remember = (printer_name) => {
+		// Fire-and-forget: remembering the choice for next time shouldn't delay
+		// sending the print job.
+		if (selected_printer_info && selected_printer_info.type) {
+			frappe.model.user_settings.save(
+				PRINTER_SETTINGS_DOCTYPE,
+				selected_printer_info.type,
+				printer_name
+			);
+		}
+	};
+
+	return { field, remember };
+}
+
+async function show_print_dialog({ title, items, slot, on_submit }) {
+	// Ask which configured Label Printer to send to and let the user set a
+	// per-item quantity. Deleting a row or setting its quantity to 0 both mean
+	// "skip this item".
+	const rows = items.map((item, index) => ({
+		idx: index + 1,
+		item_label: item.label,
+		quantity: item.quantity,
+		// Hidden keys ride along untouched: the grid hands back these same row
+		// objects, so the doctype/name survive the user's quantity edits.
+		doctype: item.doctype,
+		docname: item.name,
+	}));
+
+	const printer_picker = await prepare_printer_picker(slot);
+
 	const dialog = new frappe.ui.Dialog({
 		title: __(title),
 		fields: [
-			{
-				label: __('Printer'),
-				fieldname: 'printer',
-				fieldtype: 'Link',
-				options: 'Label Printer',
-				reqd: 1,
-				default: default_printer,
-				get_query: () => ({
-					filters: {
-						disabled: 0,
-						...(recommended_media ? { type: recommended_media } : {}),
-					},
-				}),
-				async onchange() {
-					const printer_name = this.get_value();
-					if (!printer_name) {
-						selected_printer_info = null;
-						return;
-					}
-					selected_printer_info = await frappe.db
-						.get_value('Label Printer', printer_name, ['disabled', 'type'])
-						.then((response) => response.message);
-
-					if (selected_printer_info.disabled) {
-						frappe.show_alert({
-							message: __('{0} is disabled and cannot be used for printing.', [printer_name]),
-							indicator: 'orange',
-						});
-					} else if (recommended_media && selected_printer_info.type !== recommended_media) {
-						frappe.show_alert({
-							message: __('{0} is a {1} printer, but this label recommends {2}.', [
-								printer_name,
-								selected_printer_info.type,
-								recommended_media,
-							]),
-							indicator: 'orange',
-						});
-					}
-				},
-			},
+			printer_picker.field,
 			{
 				label: __('Items'),
 				fieldname: 'items',
@@ -206,15 +234,7 @@ async function show_print_dialog({ title, items, slot, on_submit }) {
 			}
 
 			dialog.hide();
-			// Fire-and-forget: remembering the choice for next time shouldn't delay
-			// sending the print job.
-			if (selected_printer_info && selected_printer_info.type) {
-				frappe.model.user_settings.save(
-					PRINTER_SETTINGS_DOCTYPE,
-					selected_printer_info.type,
-					values.printer
-				);
-			}
+			printer_picker.remember(values.printer);
 			on_submit(values.printer, printable_items);
 		},
 	});
@@ -226,6 +246,187 @@ async function show_print_dialog({ title, items, slot, on_submit }) {
 // can show the printer/quantity dialog directly instead of going through
 // add_print_button, while still reusing its printer-memory and quantity-editing UX.
 bullwheel.printing.show_print_dialog = show_print_dialog;
+
+function charger_range_problem(first_number, last_number) {
+	// Return why a charger number range cannot be printed, or null when it is valid.
+	if (first_number < 1 || last_number < 1) {
+		return __('Enter a first and last charger number of 1 or higher.');
+	}
+	if (last_number < first_number) {
+		return __('The last charger number must not be lower than the first.');
+	}
+	if (last_number - first_number + 1 > MAXIMUM_CHARGER_TAG_NUMBERS) {
+		return __('At most {0} charger numbers can be printed at once.', [MAXIMUM_CHARGER_TAG_NUMBERS]);
+	}
+	return null;
+}
+
+// Ask for a range of charger numbers and a quantity for each, then print one Charger Tag
+// label per number. Chargers have no DocType, so this has its own dialog and server method
+// instead of going through the items contract.
+bullwheel.printing.show_charger_tag_dialog = async function () {
+	const printer_picker = await prepare_printer_picker(CHARGER_TAG_SLOT);
+
+	let dialog;
+	let applied_range = '';
+	let applied_quantity = 1;
+	// The last non-empty set of rows, so edited quantities survive passing through an
+	// invalid range (e.g. raising the first number before the last).
+	let retained_rows = [];
+
+	const show_warning = (message) => frappe.show_alert({ message, indicator: 'orange' });
+
+	const set_rows = (rows) => {
+		const grid = dialog.fields_dict.items.grid;
+		grid.df.data = rows;
+		grid.reset_grid();
+	};
+
+	// Bring the table in line with the fields above it, acting only on what changed so the
+	// user's own quantity edits and row deletions are left alone. Returns the problem with
+	// the range, or null. Runs on every field change and again on Print, because an Int
+	// field's change may still be pending when Print is clicked straight from it.
+	const synchronize_rows = () => {
+		const grid = dialog.fields_dict.items.grid;
+		const quantity_value = dialog.get_value('quantity_for_all');
+		const is_quantity_blank = quantity_value === null || quantity_value === undefined || quantity_value === '';
+		const quantity = is_quantity_blank ? applied_quantity : Math.max(cint(quantity_value), 0);
+		if (quantity !== applied_quantity) {
+			applied_quantity = quantity;
+			retained_rows = [];
+			set_rows(grid.get_data().map((row) => ({ ...row, quantity })));
+		}
+
+		const first_number = cint(dialog.get_value('first_number'));
+		const last_number = cint(dialog.get_value('last_number'));
+		const problem = charger_range_problem(first_number, last_number);
+		const range = `${first_number}-${last_number}`;
+		if (range === applied_range) {
+			return problem;
+		}
+		applied_range = range;
+
+		if (grid.get_data().length) {
+			retained_rows = grid.get_data();
+		}
+		if (problem) {
+			set_rows([]);
+			return problem;
+		}
+
+		const quantities = new Map(retained_rows.map((row) => [row.number, row.quantity]));
+		const rows = [];
+		for (let number = first_number; number <= last_number; number++) {
+			rows.push({
+				idx: rows.length + 1,
+				number: number,
+				quantity: quantities.has(number) ? quantities.get(number) : applied_quantity,
+			});
+		}
+		set_rows(rows);
+		return null;
+	};
+
+	const on_field_change = () => {
+		if (!dialog) {
+			return;
+		}
+		const problem = synchronize_rows();
+		// Stay quiet until both ends of the range have been filled in.
+		if (problem && dialog.get_value('first_number') && dialog.get_value('last_number')) {
+			show_warning(problem);
+		}
+	};
+
+	dialog = new frappe.ui.Dialog({
+		title: __('Print Charger Tags'),
+		fields: [
+			printer_picker.field,
+			{ fieldtype: 'Section Break' },
+			{
+				label: __('First Number'),
+				fieldname: 'first_number',
+				fieldtype: 'Int',
+				reqd: 1,
+				onchange: on_field_change,
+			},
+			{ fieldtype: 'Column Break' },
+			{
+				label: __('Last Number'),
+				fieldname: 'last_number',
+				fieldtype: 'Int',
+				reqd: 1,
+				onchange: on_field_change,
+			},
+			{ fieldtype: 'Column Break' },
+			{
+				label: __('Quantity for All'),
+				fieldname: 'quantity_for_all',
+				fieldtype: 'Int',
+				default: applied_quantity,
+				description: __('Changing this sets every quantity in the table.'),
+				onchange: on_field_change,
+			},
+			{ fieldtype: 'Section Break' },
+			{
+				label: __('Tags'),
+				fieldname: 'items',
+				fieldtype: 'Table',
+				cannot_add_rows: true,
+				in_place_edit: true,
+				data: [],
+				description: __('Delete a row or set its quantity to 0 to skip that number.'),
+				fields: [
+					{
+						label: __('Number'),
+						fieldname: 'number',
+						fieldtype: 'Int',
+						in_list_view: 1,
+						read_only: 1,
+						columns: 5,
+					},
+					{
+						label: __('Quantity'),
+						fieldname: 'quantity',
+						fieldtype: 'Int',
+						in_list_view: 1,
+						columns: 4,
+					},
+				],
+			},
+		],
+		primary_action_label: __('Print'),
+		primary_action(values) {
+			const problem = synchronize_rows();
+			if (problem) {
+				show_warning(problem);
+				return;
+			}
+
+			// Read the grid rather than `values`, which was collected before synchronizing.
+			const items = dialog.fields_dict.items.grid
+				.get_data()
+				.filter((row) => cint(row.quantity) > 0)
+				.map((row) => ({ name: row.number, quantity: cint(row.quantity) }));
+			if (!items.length) {
+				show_warning(__('Every number was removed or set to quantity 0 — nothing to print.'));
+				return;
+			}
+
+			dialog.hide();
+			printer_picker.remember(values.printer);
+			bullwheel.printing.send_print_request({
+				method: 'bullwheel.label_printing.print_charger_tags',
+				printer_name: values.printer,
+				slot: CHARGER_TAG_SLOT,
+				items: items,
+				label: 'Charger Tags',
+			});
+		},
+	});
+
+	dialog.show();
+};
 
 // Send a print job for already-resolved items to an already-chosen printer. Exposed
 // publicly for callers that have their own printer-selection UI and want to skip

@@ -2,6 +2,12 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
+## [Unreleased]
+
+### Changes
+
+- Added a Print Charger Tags dialog to the Charger and BSS Tagging block, which prints a range of charger numbers with a quantity for each.
+
 ## [1.2.8] - December 18, 2026
 
 ### Security

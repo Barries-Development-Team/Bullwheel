@@ -3,11 +3,11 @@
   "docstatus": 0,
   "doctype": "Custom HTML Block",
   "html": "<div class=\"charger-bss-card\">\n    \n\t<div class=\"charger-bss-title\">Charger and BSS Tags</div>\n\t\n\t<div class=\"charger-bss-actions\">\n\t    \n\t\t<button id=\"print-charger\" class=\"btn btn-secondary print-charger\" aria-label=\"Open Charger Tag Print\">\n        Print Charger Tags\n        </button>\n        <button id=\"print-bss\" class=\"btn btn-secondary print-bss\" aria-label=\"Open BSS Tag Print\">\n        Print BSS Tags\n        </button>\n        \n\t</div>\n</div>\n",
-  "modified": "2026-12-18 11:24:47.844429",
+  "modified": "2026-12-18 13:00:00.000000",
   "name": "Charger and BSS Tagging",
   "private": 0,
   "roles": [],
-  "script": "let print_charger_button = root_element.querySelector(\".print-charger\");\nlet print_bss_button = root_element.querySelector(\".print-bss\");",
+  "script": "let print_charger_button = root_element.querySelector(\".print-charger\");\nlet print_bss_button = root_element.querySelector(\".print-bss\");\n\nprint_charger_button.addEventListener(\"click\", () => {\n\tbullwheel.printing.show_charger_tag_dialog();\n});",
   "style": ".charger-bss-card {\n\tborder: 1px solid var(--border-color);\n\tborder-radius: var(--border-radius-md);\n\tpadding: 12px;\n}\n\n.charger-bss-title {\n\tfont-weight: 600;\n\tmargin-bottom: 8px;\n}\n\n.charger-bss-actions {\n\tdisplay: flex;\n\tflex-direction: column;\n\talign-items: flex-start;\n\tgap: 8px;\n}"
  },
  {
