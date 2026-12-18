@@ -2,7 +2,7 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
-## [1.2.8] - December 11, 2026
+## [1.2.8] - December 18, 2026
 
 ### Security
 
