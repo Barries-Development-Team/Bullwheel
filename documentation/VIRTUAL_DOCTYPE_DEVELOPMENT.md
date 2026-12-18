@@ -307,6 +307,18 @@ class AscendProduct(AbstractVirtualDocType):
 `name` itself cannot be flagged (a filter would widen into a meaningless self-OR);
 `bench migrate` rejects that.
 
+### Which name comes back
+
+A record found through an alternate name is normally returned under its canonical `name`
+(the Store SKU). So typing a UPC or part number into a Link field validates, and the field
+switches to the Store SKU: Frappe's Link validation (`validate_link_and_fetch`) sends
+`name = <typed value>` and compares the result with `get_doc(...).name`.
+
+The one exception is a **batched** `name in [...]` lookup, which `get_list` answers with
+each record's `name` rewritten to the identifier that matched (`_echo_matched_identifier`).
+Data Import's Link check (`Column.validate_values`) sends exactly that and compares the
+returned names against the raw cell values, so it needs the echo.
+
 ### Ranking and shared identifiers
 
 Ascend's identifiers are not cleanly unique: in November 2026, 541 UPCs and 1,805 vendor
@@ -355,7 +367,7 @@ The framework never JOINs a related field; it reads it through correlated subque
 | Filter `=`, `like`, `in`, `<`, … | `EXISTS (…)`: any related row matches. |
 | Filter `!=`, `not like`, `not in` | `NOT EXISTS (…)` of the positive form: **no** related row matches. |
 | `is set` / `not set` | `EXISTS` / `NOT EXISTS` of a non-null related value. |
-| `alternate_name` | `name` filters widen with the `EXISTS`; Link echo-back finds the matched value with one extra query. |
+| `alternate_name` | `name` filters widen with the `EXISTS`; a batched `name in [...]` lookup's echo-back finds the matched value with one extra query (see *Step 3c — Which name comes back*). |
 | `order_by` | Sorts by the aggregated list. |
 
 Notes:
