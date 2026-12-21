@@ -8,6 +8,7 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 
 - Updated Charger Tag default media type.
 - Print dialogs now remember each user's last printer per label type instead of per media type, so printing BSS or Charger Tags no longer changes the default printer for Swap Tags. Users select a printer once more for each label type.
+- Label Printer IP addressses with leaded zeros in the octets are now normalized on save.
 - Migrating now stops with an error when code prints a label type that has no matching field in Bullwheel Settings.
 
 ## [1.2.8] - December 18, 2026
