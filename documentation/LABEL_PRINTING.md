@@ -18,6 +18,7 @@ The transport deliberately mirrors the SQL Server handler pattern (`MSSQLDatabas
 | `label_printing/exceptions.py` | `PrinterException` base + `PrinterConnectionError`, `PrinterSendError`, `PrinterStatusError`; `LabelResolutionError` (a data problem, not a transport problem). |
 | `label_printing/__init__.py` | Whitelisted `test_connection` (msgprint green/orange/red) and `print_labels` — the app-wide print entry point; guards against `disabled` printers, resolves items, renders, sends once. |
 | `label_printing/resolution.py` | Server-side resolution of print items to natively printable documents (the `LABEL_RESOLUTION_FIELD` hop logic). |
+| `label_printing/validate_label_slots.py` | `before_migrate` check that every slot used in code is a Bullwheel Settings label field. |
 | `label_printing/doctype/label_printer/` | `Label Printer` — device config (see below). `label_printer.js` adds the **Test Connection** form button. |
 | `label_printing/doctype/zebra_printer_label/` | `Zebra Printer Label` — the template layer: `zpl` (Text) holds a **Jinja template** rendered per document; `render(doc, printer, quantity)` supplies `doc`, `printer`, `label`, `quantity` as context. |
 | `label_printing/doctype/zebra_printer_label_target/` | Child rows of the `target_doctypes` multiselect (below). |
@@ -54,11 +55,25 @@ Mixed content is not a problem: browsers treat `http://127.0.0.1` as a trustwort
 
 ## Label templates and slots
 
-ZPL layouts live in **`Zebra Printer Label`** records as Jinja templates (`zpl` Text field). The template receives `doc` (the resolved source document), `printer` (for `dpi`), `label` (for `width`/`height`), and `quantity` (emit it as `^PQ{{ quantity }}`). Saving a template that lacks `^XA`, `^XZ` or `^PQ{{ quantity }}` (outside Jinja comments) is refused — see `REQUIRED_ZPL_COMMANDS` in `zebra_printer_label.py`. Which template a print request uses is data-driven: **Bullwheel Settings ▸ Printing ▸ Labels** has one Link field per *slot* — `ascend_tag`, `online_tag`, `swap_tag`, `warehouse_location`, `charger_tag`, `bss_tag` — each pointing at a `Zebra Printer Label`.
+ZPL layouts live in **`Zebra Printer Label`** records as Jinja templates (`zpl` Text field). The template receives `doc` (the resolved source document), `printer` (for `dpi`), `label` (for `width`/`height`), and `quantity` (emit it as `^PQ{{ quantity }}`). Saving a template that lacks `^XA`, `^XZ` or `^PQ{{ quantity }}` (outside Jinja comments) is refused — see `REQUIRED_ZPL_COMMANDS` in `zebra_printer_label.py`. Which template a print request uses is data-driven: **Bullwheel Settings ▸ Printing ▸ Labels** has one Link field per *slot* — `ascend_tag`, `online_tag`, `swap_tag`, `warehouse_location`, `charger_tag`, `bss_tag` — each pointing at a `Zebra Printer Label`. To add another, see [Adding a label type](#adding-a-label-type).
 
 **`target_doctypes`** (Table MultiSelect on `Zebra Printer Label`) declares which DocTypes the template is designed to render — one template may serve several DocTypes as long as the field names its Jinja reads exist on all of them. When set, print requests whose items do not resolve to one of these DocTypes are rejected *before anything prints*; when empty, any document is accepted. The list also stops resolution early: a doctype the label explicitly targets is printable as-is, even if it declares a resolution field of its own.
 
-**`recommended_print_media`** (Select on `Zebra Printer Label`) controls which printers the print dialogs offer. `Direct Thermal` or `Thermal Transfer` limits the list to enabled printers of that type. `None` (or blank) means the label prints on either, so every enabled printer is offered. `get_recommended_print_media` returns null for both. Each user's last printer is remembered per media type, with a separate `Any Media` entry shared by labels that recommend none.
+**`recommended_print_media`** (Select on `Zebra Printer Label`) controls which printers the print dialogs offer. `Direct Thermal` or `Thermal Transfer` limits the list to enabled printers of that type. `None` (or blank) means the label prints on either, so every enabled printer is offered. `get_recommended_print_media` returns null for both.
+
+**Remembered printers.** Print dialogs pre-fill the last printer the user printed that *slot* with, so Swap Tags and BSS Tags keep separate defaults even though both are Thermal Transfer. Choices are stored per user as `{slot: printer}` in `frappe.model.user_settings`, under `Label Printer by Slot`. A remembered printer that has since been disabled, deleted, or no longer matches the recommended media is not pre-filled. A dialog that does not go through `show_print_dialog` gets the same behaviour from `await bullwheel.printing.prepare_printer_picker(slot)`: use the returned `field` in the dialog and call `remember(printer_name)` when printing.
+
+### Adding a label type
+
+1. **Add its Link field** (options `Zebra Printer Label`) to the **Bullwheel Settings** DocType, under Printing ▸ Labels. The fieldname is the label type's *slot*, e.g. `rental_tag`.
+2. **Use that fieldname as `slot`** in the print button or dialog, e.g. `bullwheel.printing.add_print_button({ frm, label: 'Print Rental Tag', slot: 'rental_tag' })`.
+3. **Run `bench migrate`**, then select the label template for the new field in Bullwheel Settings.
+
+Each user's last printer is then remembered for the new label type automatically; there is nothing else to register.
+
+**Migration check.** `label_printing/validate_label_slots.py` runs before every migrate and **stops it** if code uses a slot that has no matching field, naming the slot and the file.
+
+**Limitation:** the check only finds slot names written out literally in code: `slot: '...'` or `slot = '...'` in JavaScript and Custom HTML Block fixtures, and `*_SLOT = "..."` constants in Python. A slot name built at runtime is not checked; if it is wrong, its dialog fails to open with "Field … does not exist". Prefer literal slot names.
 
 ## Label Printing Framework
 
@@ -183,4 +198,4 @@ frappe.listview_settings['Ascend Product'] = {
 - **Sanitize interpolated values** — strip `^` and `~` (ZPL command prefixes) from any user/data string placed into ZPL. Do this inside the Jinja template (`| replace('^',' ') | replace('~',' ')`).
 - **Geometry comes from the printer's `dpi`, computed in the template.** ZPL positions are in dots and ZPL cannot do arithmetic, so templates derive dot dimensions in Jinja from `printer.dpi` and `label.width`/`label.height` (e.g. `{%- set W = (label.width * printer.dpi) | int -%}`).
 - **Centering:** `^FB<label_width>,1,0,C` at `^FO0,y` centers **text** fields — but **not** barcodes. `^FB` never moves a barcode's bars; they always start at the `^FO` origin. Center a barcode manually: estimate its width (Code 128 ≈ `(11 * chars + 35) * module_width` dots) and set `^FO<(label_width - barcode_width) / 2>,y`.
-- No default-printer concept yet; the print dialog asks every time.
+- The print dialog always asks for a printer, pre-filled with the user's last one for that slot. There is no site-wide default printer.

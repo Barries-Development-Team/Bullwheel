@@ -385,7 +385,7 @@ A5/A6 can lean on `get_cached_doc` or need their own keys with explicit TTLs.
 
 No `localStorage`/`sessionStorage` caching exists anywhere in `bullwheel/public/js` or the
 DocType scripts. `frappe.model.user_settings` in `printing.js:101` persists the last-used
-printer per media type — that is preference storage, not a cache.
+printer per label type — that is preference storage, not a cache.
 
 Two client-side reads worth a mention, both of which become free once A5/A6 land:
 `order_receipt.js:453` (`frappe.db.get_value('Vendor Product', vpn, 'product')` on "Open

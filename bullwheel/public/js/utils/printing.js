@@ -14,13 +14,9 @@ const DEFAULT_PRINT_METHOD = 'bullwheel.label_printing.print_labels';
 // cannot be 9100, since the service already listens there on raw TCP for USB printers.
 const BROWSER_PRINT_SERVICE_URL = 'http://127.0.0.1:9110/print';
 // Bucket name for frappe.model.user_settings — not a real DocType, just a per-user
-// settings namespace, keyed by print media type so one remembered printer can serve
-// every slot that shares that media (see show_print_dialog).
-const PRINTER_SETTINGS_DOCTYPE = 'Label Printer';
-// Key in that bucket for labels that print on any media. Kept apart from the media type
-// keys so choosing a printer for one never changes the default for type-specific labels.
-// The Swap Tag Block (Custom HTML Block fixture) uses the same key.
-const ANY_MEDIA_PRINTER_KEY = 'Any Media';
+// settings namespace holding {slot: printer name}: the last printer the user printed each
+// label type with. New slots need no registration here (see prepare_printer_picker).
+const LAST_PRINTER_SETTINGS_KEY = 'Label Printer by Slot';
 // Most numbers one numbered-tag print may cover, so a mistyped range cannot empty a label roll.
 // Keep in step with MAXIMUM_TAG_NUMBERS in label_printing/__init__.py.
 const MAXIMUM_TAG_NUMBERS = 500;
@@ -90,21 +86,19 @@ async function prepare_printer_picker(slot) {
 	// Build the Label Printer dialog field shared by every print dialog. Returns the
 	// field definition plus `remember(printer_name)`, to be called when the user prints.
 	//
-	// The picker is filtered to the label's recommended media (when set)
-	// plus enabled printers only, and pre-filled with the last printer the user
-	// printed with for that media type — remembered per user, per media type,
-	// since one physical printer often serves several slots that share a media
-	// type (e.g. Ascend Tag and Warehouse Location are both Direct Thermal). Labels
-	// that recommend no media offer every enabled printer and share one remembered choice.
+	// The picker is filtered to the label's recommended media (when set) plus enabled
+	// printers only, and pre-filled with the last printer the user printed this slot
+	// with. The choice is remembered per user, per slot — not per media type, since labels
+	// sharing a media type (e.g. Swap Tags and BSS Tags) often go to different printers.
 	const [recommended_media, saved_printers] = await Promise.all([
 		frappe.call({ method: 'bullwheel.label_printing.get_recommended_print_media', args: { slot } })
 			.then((response) => response.message),
-		frappe.model.user_settings.get(PRINTER_SETTINGS_DOCTYPE),
+		frappe.model.user_settings.get(LAST_PRINTER_SETTINGS_KEY),
 	]);
 
 	let selected_printer_info = null;
 	let default_printer;
-	const last_printer = saved_printers[recommended_media || ANY_MEDIA_PRINTER_KEY];
+	const last_printer = saved_printers[slot];
 	if (last_printer) {
 		const printer_info = await frappe.db.get_value('Label Printer', last_printer, ['disabled', 'type'])
 			.then((response) => response.message);
@@ -159,15 +153,22 @@ async function prepare_printer_picker(slot) {
 
 	const remember = (printer_name) => {
 		// Fire-and-forget: remembering the choice for next time shouldn't delay
-		// sending the print job.
-		const settings_key = recommended_media ? selected_printer_info?.type : ANY_MEDIA_PRINTER_KEY;
-		if (settings_key) {
-			frappe.model.user_settings.save(PRINTER_SETTINGS_DOCTYPE, settings_key, printer_name);
+		// sending the print job. A printer with the wrong media would never be pre-filled,
+		// so it must not replace a choice that can be.
+		if (recommended_media && selected_printer_info && selected_printer_info.type !== recommended_media) {
+			return;
 		}
+		// `update` rather than `save`: the server merges this one key into the stored
+		// settings, while `save` would resend this tab's possibly outdated copy of every slot.
+		frappe.model.user_settings.update(LAST_PRINTER_SETTINGS_KEY, { [slot]: printer_name });
 	};
 
 	return { field, remember };
 }
+
+// Exposed so callers that build their own dialog (e.g. the Swap Tag Block's scan dialog)
+// still share the printer filtering and per-slot memory.
+bullwheel.printing.prepare_printer_picker = prepare_printer_picker;
 
 async function show_print_dialog({ title, items, slot, on_submit }) {
 	// Ask which configured Label Printer to send to and let the user set a
