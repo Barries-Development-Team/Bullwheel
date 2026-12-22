@@ -2,6 +2,10 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
+## [1.2.10] - December 21, 2026
+
+- Hotfix: fixed unhandled attribute in Warehouse doctypes' get_invalid_links().
+
 ## [1.2.9] - December 21, 2026
 
 ### Changes
