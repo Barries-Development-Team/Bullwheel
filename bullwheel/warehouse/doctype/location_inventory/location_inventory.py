@@ -62,7 +62,7 @@ def find_invalid_inventory_products(rows) -> list:
 
 class LocationInventory(Document):
 
-	def get_invalid_links(self, is_submittable=False):
+	def get_invalid_links(self, is_submittable=False, prefetched=None):
 		"""Skip Frappe's per-row link check: the parent validates every row's product in one bulk
 		pass instead (find_invalid_inventory_products, called from
 		WarehouseLocation.get_invalid_links). 'product' is this DocType's only link field, so
