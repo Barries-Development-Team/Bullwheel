@@ -7,6 +7,7 @@
 ## Explicit Agent Instructions
 
 - When collecting context or testing/validating code, ALWAYS use app or framework provided Database query methods. NEVER write your own temporary handlers for executing SQL.
+- **Unit tests must NEVER query the live Ascend SQL Server.** Every `UnitTestCase` that calls code which opens an Ascend connection (anything reaching `MSSQLDatabase` or `get_default_ascend_database`) must patch both where the code under test imports them, e.g. `patch('<module>.MSSQLDatabase', return_value=fake_database)` with `fake_database.__enter__.return_value = fake_database`. Prefer starting the patches in `setUp` for the whole test class so a newly added test cannot run unmocked. A test that fails because it reached SQL Server is a broken test, not a data problem: fix the mock, never point the test at a real server.
 
 ## Developer Profile
 

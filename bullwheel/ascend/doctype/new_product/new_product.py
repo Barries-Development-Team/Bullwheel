@@ -557,11 +557,15 @@ def prices_below_minimum_margin(cost: float, prices: dict, minimum_margin: float
 
 
 @frappe.whitelist()
-def compute_swap_and_online_price(msrp: float | None = None, product_pricing_rule_name: str | None = None) -> dict:
+def compute_swap_and_online_price(msrp: float | str | None = None, product_pricing_rule_name: str | None = None) -> dict:
 	"""Compute the Swap Price and Online Price for an MSRP under a Product Pricing Rule: each
 	rule percentage is a discount off MSRP, and the result gets the rule's charm ending. With no
 	MSRP or no rule both prices are 0. Both arguments are optional because the New Product form
-	calls this as soon as a rule is picked, often before the MSRP is filled in."""
+	calls this as soon as a rule is picked, often before the MSRP is filled in. `msrp` accepts
+	str because Frappe validates whitelisted arguments against their type hints before this body
+	runs: a blank price ("", e.g. a REST insert or the save path, which does not cast numeric
+	fields) must reach the blank check below instead of being rejected. Non-numeric text still
+	raises at float(msrp)."""
 	computed_prices = {
 		'swap_price': 0.0,
 		'online_price': 0.0
