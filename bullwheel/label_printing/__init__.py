@@ -43,6 +43,7 @@ def test_connection(**kwargs):
 	status, surfacing the outcome to the user via a colored message box."""
 	document = json.loads(kwargs.get('doc'))
 	printer_document = frappe.get_doc("Label Printer", document.get('name'))
+	printer_document.check_permission("write")
 
 	# A Browser printer is reached from the user's own machine, never from the server,
 	# so there is nothing here to test.
@@ -105,8 +106,9 @@ def get_configured_label(slot: str):
 
 
 def get_enabled_printer(printer_name: str):
-	"""Return the named Label Printer, throwing if it is disabled."""
+	"""Return the named Label Printer, throwing if the user may not use it or it is disabled."""
 	printer_document = frappe.get_doc("Label Printer", printer_name)
+	frappe.has_permission("Label Printer", "read", doc=printer_document, throw=True)
 	if printer_document.disabled:
 		frappe.throw(f"Label Printer '{printer_name}' is disabled and cannot be used for printing.")
 	return printer_document
@@ -136,8 +138,8 @@ def deliver_zpl(printer_document, printer_name: str, zpl: str) -> dict:
 def render_label_zpl(printer_document, slot: str, items: list, doctype: str = None) -> str:
 	"""Resolve each item to a natively printable document and render the Zebra Printer
 	Label configured for `slot` once per item with its own quantity, returning the
-	concatenated ZPL. Throws, rendering nothing, if the slot has no label or any item
-	cannot be resolved."""
+	concatenated ZPL. Throws, rendering nothing, if the slot has no label, any item cannot be
+	resolved, or the user may not print one of the resolved documents."""
 	label = get_configured_label(slot)
 
 	target_doctypes = [row.target_doctype for row in (label.get("target_doctypes") or [])]
@@ -165,6 +167,7 @@ def render_label_zpl(printer_document, slot: str, items: list, doctype: str = No
 				document_cache[cache_key] = frappe.get_doc(native_doctype, native_name)
 			except frappe.DoesNotExistError:
 				frappe.throw(f"Nothing was printed. {native_doctype} '{native_name}' was not found.")
+			frappe.has_permission(native_doctype, "print", doc=document_cache[cache_key], throw=True)
 		zpl += label.render(document_cache[cache_key], printer_document, quantity)
 	return zpl
 

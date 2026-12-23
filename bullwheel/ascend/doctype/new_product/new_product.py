@@ -489,6 +489,7 @@ def generate_description(template_name, product):
 	preview the rendered Description before save. `product` carries the in-progress form
 	values (not yet saved), so the template renders against exactly what the user currently
 	sees rather than the last-saved document."""
+	frappe.has_permission("Description Template", "read", throw=True)
 	if isinstance(product, str):
 		product = frappe.parse_json(product)
 
@@ -562,6 +563,7 @@ def compute_swap_and_online_price(msrp: float | None = None, product_pricing_rul
 	rule percentage is a discount off MSRP, and the result gets the rule's charm ending. With no
 	MSRP or no rule both prices are 0. Both arguments are optional because the New Product form
 	calls this as soon as a rule is picked, often before the MSRP is filled in."""
+	frappe.has_permission("Product Pricing Rule", "read", throw=True)
 	computed_prices = {
 		'swap_price': 0.0,
 		'online_price': 0.0

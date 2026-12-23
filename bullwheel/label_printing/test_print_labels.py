@@ -153,6 +153,23 @@ class TestPrintLabels(UnitTestCase):
 			result = print_labels("Warehouse", "ascend_tag", ITEMS, "Ascend Product")
 		self.assertEqual(result, {"status": "connection error", "printer": "Warehouse"})
 
+	def test_missing_permission_prints_nothing(self):
+		"""Print needs read on the printer and print on each document; lacking either sends nothing."""
+		for denied in (("Label Printer", "read"), ("Ascend Product", "print")):
+
+			def has_permission(doctype, permission, denied=denied, **options):
+				if (doctype, permission) == denied:
+					raise frappe.PermissionError
+
+			with (
+				self.subTest(denied=denied),
+				patched_printing(make_printer(), make_label(), RESOLVED) as (zebra_printer_class, _),
+				patch(f"{MODULE}.frappe.has_permission", side_effect=has_permission),
+			):
+				with self.assertRaises(frappe.PermissionError):
+					print_labels("Warehouse", "ascend_tag", ITEMS, "Ascend Product")
+				zebra_printer_class.assert_not_called()
+
 	def test_disabled_printer_is_rejected(self):
 		"""A disabled printer throws before any rendering."""
 		label = make_label()

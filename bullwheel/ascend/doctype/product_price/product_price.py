@@ -63,6 +63,7 @@ def get_swap_prices(products):
 	"""Return the current Ski Swap Price for each product in one pass, as {name: price_or_None},
 	keyed by the name that was asked for. An Ascend Product's price is its Product Price record; a
 	New Product waiting for import keeps its price on the New Product itself."""
+	frappe.has_permission("Product Price", "read", throw=True)
 	references = _product_references(products)
 	if not references:
 		return {}
@@ -92,7 +93,9 @@ def set_swap_prices(prices):
 	"""Upsert the Ski Swap Price for each product. `prices` is a list of {doctype, name, price}
 	(or a bare {ascend product name: price} dict). An Ascend Product's price updates its existing
 	Product Price record, inserting one when none exists; a New Product waiting for import has the
-	price written to the New Product itself — directly, so its pricing rule does not recompute it."""
+	price written to the New Product itself — directly, so its pricing rule does not recompute it. Those
+	direct writes skip Frappe's permission checks, so permissions are checked here for every entry
+	before anything is written."""
 	if isinstance(prices, str):
 		prices = json.loads(prices)
 	if not prices:
@@ -101,10 +104,14 @@ def set_swap_prices(prices):
 	if isinstance(prices, dict):
 		prices = [{"doctype": ASCEND_PRODUCT, "name": name, "price": price} for name, price in prices.items()]
 
-	for entry in prices:
-		doctype, name = effective_product(entry.get("doctype") or ASCEND_PRODUCT, entry["name"])
-		price = flt(entry["price"])
+	entries = [
+		(*effective_product(entry.get("doctype") or ASCEND_PRODUCT, entry["name"]), flt(entry["price"]))
+		for entry in prices
+	]
+	for doctype in {doctype for doctype, _, _ in entries}:
+		frappe.has_permission(NEW_PRODUCT if doctype == NEW_PRODUCT else "Product Price", "write", throw=True)
 
+	for doctype, name, price in entries:
 		if doctype == NEW_PRODUCT:
 			frappe.db.set_value(NEW_PRODUCT, name, "swap_price", price)
 			continue

@@ -8,6 +8,7 @@ import zipfile
 
 import frappe
 from frappe.model.document import Document
+from frappe.model.workflow import get_workflow, get_workflow_name
 from frappe.utils import cint, flt
 
 from bullwheel.database.SQLServer import MSSQLDatabase
@@ -48,6 +49,11 @@ class OrderReceipt(Document):
 		complete receiving while a New Product on the order has not been exported yet — its
 		import sheet would never reach Ascend."""
 		_resolve_vendor_id(self.vendor)
+
+		# Exporting only marks rows received, which a finished order still allows.
+		previous = self.get_doc_before_save()
+		if previous and not (self.flags.from_restore or self.flags.marking_exported):
+			_require_editable_status(previous.order_status)
 
 		# A received row has already gone out on a PO export; changing what it says would make
 		# the receipt disagree with what Ascend was given.
@@ -93,6 +99,26 @@ class OrderReceipt(Document):
 		if self.shipping_charges is None:
 			return self.subtotal
 		return self.subtotal + self.shipping_charges
+
+def _require_editable_status(order_status):
+	"""Refuse an edit by a user without an edit role for this status in the Order Receipt workflow
+	(e.g. Warehouse Staff on a Received order). Frappe applies those roles only in the browser."""
+
+	if not order_status or not get_workflow_name("Order Receipt"):
+		return
+
+	edit_roles = {state.allow_edit for state in get_workflow("Order Receipt").states if state.state == order_status}
+	if edit_roles and not edit_roles.intersection(frappe.get_roles()):
+		frappe.throw(f"This order is {order_status}, so you can no longer change it.", frappe.PermissionError)
+
+
+def _require_editable_order(docname):
+	"""Refuse to queue a change the user may not make. The queued job would refuse it too, but by
+	then the user has been told it was queued and never sees the failure."""
+
+	frappe.has_permission("Order Receipt", "write", doc=docname, throw=True)
+	_require_editable_status(frappe.db.get_value("Order Receipt", docname, "order_status"))
+
 
 # New Product statuses that can still be matched on a scan: the product is staged in Bullwheel
 # (or exported and awaiting import). Imported products are in Ascend, so Ascend finds them.
@@ -236,6 +262,8 @@ def update_table(docname, table, job, values=None, row_name=None):
 def queue_update_table(docname, table, job, values=None, row_name=None):
 	"""Enqueue a serialized add/edit/remove against an Order Receipt child table."""
 
+	_require_editable_order(docname)
+
 	kwargs = {
 		'docname': docname,
 		'table': table,
@@ -287,6 +315,8 @@ def add_or_increment_item(docname, vpn, cost=None, item_type="Vendor Product"):
 def queue_add_or_increment_item(docname, vpn, cost=None, item_type="Vendor Product"):
 	"""Enqueue a serialized add-or-increment of an order item (scan flow)."""
 
+	_require_editable_order(docname)
+
 	frappe.enqueue(
 		method='bullwheel.ascend.doctype.order_receipt.order_receipt.add_or_increment_item',
 		queue='short',
@@ -333,6 +363,9 @@ def scan_item(id: str, vendor: str):
 	tuple; status is one of 'new product found', 'vpn found', 'product found',
 	'pending product found' or 'not found'."""
 
+	frappe.has_permission("Vendor Product", "read", throw=True)
+	frappe.has_permission("Ascend Product", "read", throw=True)
+	frappe.has_permission("New Product", "read", throw=True)
 	vendor_id = _resolve_vendor_id(vendor)
 
 	# A product this vendor already has staged in Bullwheel: scanning its second unit must add to
@@ -395,6 +428,7 @@ def scan_item(id: str, vendor: str):
 def get_vendor_id(vendor: str) -> str:
 	"""Resolve a Vendor's Ascend ID through Vendor.get_cached_value, for client-side flows (the
 	vendor-link dialog's VPN generation) that need it without a full Order Receipt round trip."""
+	frappe.has_permission("Vendor", "read", throw=True)
 	return _resolve_vendor_id(vendor)
 
 
@@ -409,6 +443,7 @@ def stage_existing_product(docname, part_number, cost, ascend_product=None, base
 
 	if bool(ascend_product) == bool(base_new_product):
 		frappe.throw("Choose either an Ascend Product or a pending New Product.")
+	_require_editable_order(docname)
 
 	vendor, vpn_prefix = frappe.db.get_value("Order Receipt", docname, ["vendor", "vpn_prefix"])
 	if not vendor:
@@ -536,6 +571,7 @@ def _mark_exported(doc, row_names, new_product_names):
 			item.received = 1
 
 	doc.flags.ignore_links = True
+	doc.flags.marking_exported = True
 	doc.save()
 
 	for name in new_product_names:
@@ -553,6 +589,7 @@ def export_received_batch(docname, redownload=0):
 	redownload=1, every order item is exported again and nothing is marked — for a download that
 	failed in the browser."""
 
+	frappe.has_permission("Order Receipt", "write", doc=docname, throw=True)
 	redownload = cint(redownload)
 	# Hold the receipt's row lock from the read through the commit in _mark_exported, so queued
 	# scans/edits wait for the export and then see these rows as received (appending new rows)

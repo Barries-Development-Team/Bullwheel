@@ -96,6 +96,7 @@ def vendor_product_match_count(vendor_id, part_number, part_number_similarity: s
 	either exactly or via a wildcard LIKE depending on part_number_similarity. When `vendor` is
 	given, pending New Products of that vendor are counted too. Returns the number of matching rows."""
 
+	frappe.has_permission("Vendor Product", "read", throw=True)
 	with MSSQLDatabase(get_default_ascend_database()) as ascend:
 		return _part_number_match_count(ascend, vendor_id, part_number, part_number_similarity, vendor, exclude_new_product)
 
@@ -198,6 +199,7 @@ def generate_vpn(vendor_id, vpn_prefix, brand, model, size=None, color=None, ven
 	the one with the highest (current length / minimum length), never below VPN_MINIMUMS. A counter
 	(1, 2, …) is then searched for, inside one Ascend connection, until no VendorProducts row (and,
 	when `vendor` is given, no other pending New Product of that vendor) matches."""
+	frappe.has_permission("Vendor Product", "read", throw=True)
 	limited_brand = ' '.join(str(brand).strip().split()[:2])  # Keep the existing two-word brand limit.
 	parts = {
 		'vpn_prefix': _normalize_prefix(vpn_prefix),

@@ -2,10 +2,10 @@
 
 **Date:** 2026-12-22
 **Issue:** [#57](https://github.com/Barries-Development-Team/Bullwheel/issues/57)
-**Status:** Phase 1 implemented 2026-12-23. Phases 2 to 4 are not. Before releasing, do the production
+**Status:** Phases 1 and 2 implemented 2026-12-23. Phases 3 and 4 are not. Before releasing, do the production
 check in Phase 1 step 1.
-**Basis:** Bullwheel 1.2.10 and Frappe 16.68.0. Phase 1 was tested by upgrading a throwaway site with no
-Ascend database. It has not been tried in a browser or against Ascend.
+**Basis:** Bullwheel 1.2.10 and Frappe 16.68.0. Phases 1 and 2 were tested on a throwaway site with
+no Ascend database. They have not been tried in a browser or against Ascend.
 
 ## Why non-admins are blocked
 
@@ -97,8 +97,9 @@ This phase alone fixes the reported problems.
 
 ## Phase 2: Close the server-side gaps
 
-Bullwheel has 27 whitelisted endpoints. Three check permissions explicitly, and a few more are covered
-because they save a document. Any logged-in user can call the rest, whatever their role.
+The problems below describe the code before this phase. Bullwheel has 27 whitelisted endpoints. Three
+checked permissions explicitly, and a few more were covered because they save a document. Any logged-in
+user could call the rest, whatever their role.
 
 | Where | Problem | Fix |
 |---|---|---|
@@ -110,8 +111,11 @@ because they save a document. Any logged-in user can call the rest, whatever the
 | `test_connection` (SQL Server and Label Printer) | No check | Write on the record being tested |
 | Read-only lookups: `scan_item`, `get_vendor_id`, `get_values`, `get_swap_prices`, `get_product_locations`, `resolve_scanned_product`, `get_pending_products`, `generate_vpn`, `vendor_product_match_count`, `generate_description`, `compute_swap_and_online_price` | No check | Read on the DocType being looked up |
 
-`get_recommended_print_media` stays open on purpose, as its docstring explains. Also reject changes to
-a Received order in `queue_update_table`: Frappe enforces the workflow's edit role only in the browser.
+`get_recommended_print_media` stays open on purpose, as its docstring explains. Order
+Receipt now also enforces the workflow's edit roles on the server, both when a change is queued and when
+the order is saved, so only System Manager can change a Received order. Frappe enforces those roles only
+in the browser. Exporting a Received order still works for both warehouse roles, because it only marks
+rows received.
 
 ## Phase 3: Hide what a user cannot do
 

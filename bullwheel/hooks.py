@@ -239,9 +239,12 @@ scheduler_events = {
 # Overriding Methods
 # ------------------------------
 #
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "bullwheel.event.get_events"
-# }
+# Frappe does not check permissions when these list a virtual DocType (see overrides/list_permissions.py).
+override_whitelisted_methods = {
+    "frappe.desk.reportview.get": "bullwheel.overrides.list_permissions.get",
+    "frappe.desk.reportview.get_list": "bullwheel.overrides.list_permissions.get_list",
+    "frappe.desk.reportview.get_count": "bullwheel.overrides.list_permissions.get_count",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,

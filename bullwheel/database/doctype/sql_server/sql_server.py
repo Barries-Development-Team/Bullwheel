@@ -16,6 +16,7 @@ class SQLServer(Document):
 def test_connection(**kwargs):
 	document = json.loads(kwargs.get('doc'))
 	server_document = frappe.get_doc("SQL Server", document.get('name'))
+	server_document.check_permission("write")
 	with MSSQLDatabase(server_document) as database:
 		result = database.test_connection()
 		if result == 'success':

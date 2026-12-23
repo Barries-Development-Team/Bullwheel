@@ -121,6 +121,7 @@ class AscendProduct(AbstractVirtualDocType):
 @frappe.whitelist()
 def get_values(name: str, fields) -> frappe._dict | None:
 	"""Helper function to call the get_values method of AscendProduct class."""
+	frappe.has_permission("Ascend Product", "read", throw=True)
 	if type(fields) is str:
 		fields = json.loads(fields)
 	return AscendProduct.get_values(name, fields)
