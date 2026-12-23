@@ -16,6 +16,7 @@ from frappe.tests import UnitTestCase
 from bullwheel import label_printing
 from bullwheel.ascend import new_product_reconciliation, product_lookup
 from bullwheel.ascend.doctype.ascend_product import ascend_product
+from bullwheel.ascend.doctype.ascend_user.ascend_user import AscendUser
 from bullwheel.ascend.doctype.bulk_product_import import bulk_product_import
 from bullwheel.ascend.doctype.new_product import new_product
 from bullwheel.ascend.doctype.order_receipt import order_receipt
@@ -151,6 +152,25 @@ class UnitTestVirtualDocTypeLists(UnitTestCase):
 				with self.assertRaises(frappe.PermissionError):
 					self._list("Ascend User", endpoint)
 				self.assertFalse(self.original_called)
+
+	def test_controller_count_needs_permission(self):
+		"""frappe.client.get_count and /api/v2 call Frappe's count directly, skipping the overrides,
+		so the controller checks too. Bullwheel's own code counts through _count."""
+		for allowed in (False, True):
+			with (
+				self.subTest(allowed=allowed),
+				patch("frappe.only_has_select_perm", return_value=False),
+				patch("frappe.has_permission", side_effect=None if allowed else frappe.PermissionError) as has_permission,
+				patch.object(AscendUser, "_count", return_value=4) as count,
+			):
+				arguments = {"doctype": "Ascend User", "filters": [], "fields": [], "distinct": False}
+				if allowed:
+					self.assertEqual(AscendUser.get_count(**arguments, save_user_settings=False, strict=None), 4)
+				else:
+					with self.assertRaises(frappe.PermissionError):
+						AscendUser.get_count(**arguments, save_user_settings=False, strict=None)
+				self.assertEqual(has_permission.call_args.args[:2], ("Ascend User", "read"))
+				self.assertEqual(count.called, allowed)
 
 	def test_regular_doctype_is_left_to_frappe(self):
 		self.assertEqual(self._list("Label Printer", list_permissions.get), "rows")

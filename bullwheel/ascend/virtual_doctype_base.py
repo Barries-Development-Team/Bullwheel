@@ -11,6 +11,7 @@ from frappe.model.document import Document
 from bullwheel.database.SQLServer import MSSQLDatabase
 from bullwheel.bullwheel_core import get_default_ascend_database, print_console_warning
 from bullwheel.ascend.schema_config import collapse_related_value, normalize_schema_config
+from bullwheel.overrides.list_permissions import require_list_permission
 
 # ─── Static Helper Functions ───────────────────────────────────────
 
@@ -843,6 +844,15 @@ class AbstractVirtualDocType(Document):
 	
 	@classmethod
 	def get_count(cls, doctype: str, filters: list, fields: list, distinct, save_user_settings, strict, or_filters: list = [], limit: int = None, **args):
+		"""How many records match the filters, for the desk's list views. Frappe calls this only on a
+		user's behalf, and reaches it by routes that skip overrides/list_permissions.py, so the
+		permission check is here. Bullwheel's own code counts with _count, which skips it."""
+		require_list_permission(doctype)
+		return cls._count(filters=filters, or_filters=or_filters)
+
+	@classmethod
+	def _count(cls, filters: list, or_filters: list = None) -> int:
+		"""How many records match the filters, without a permission check."""
 		query_clauses = []
 		values = []
 
@@ -871,10 +881,7 @@ class AbstractVirtualDocType(Document):
 		"""True when a record already matches `name` (or any alternate-name field, via the
 		same widening _build_where_clause already applies to name filters). Read-only; used by
 		callers that need to know whether Ascend already carries an identifier (e.g. a UPC)."""
-		return cls.get_count(
-			doctype=cls.__name__, filters=[(None, 'name', '=', name)], fields=[],
-			distinct=False, save_user_settings=False, strict=None,
-		) > 0
+		return cls._count(filters=[(None, 'name', '=', name)]) > 0
 
 	# ─── Read-Only Guards ──────────────────────────────────────────────────
 	# Bullwheel never writes to Ascend: Ascend runs backend validation on record creation

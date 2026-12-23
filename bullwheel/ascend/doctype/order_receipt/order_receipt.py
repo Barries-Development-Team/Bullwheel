@@ -80,6 +80,11 @@ class OrderReceipt(Document):
 					"not been exported to an import sheet yet: " + ", ".join(unexported)
 				)
 
+	def on_trash(self):
+		"""Refuse to delete an order the user may no longer edit. A Received order has gone to Ascend on
+		a PO export, so only the workflow's edit roles for Received (System Manager) may delete it."""
+		_require_editable_status(self.order_status, action="delete")
+
 	@property
 	def total_order_items(self):
 		total = 0
@@ -100,16 +105,16 @@ class OrderReceipt(Document):
 			return self.subtotal
 		return self.subtotal + self.shipping_charges
 
-def _require_editable_status(order_status):
-	"""Refuse an edit by a user without an edit role for this status in the Order Receipt workflow
-	(e.g. Warehouse Staff on a Received order). Frappe applies those roles only in the browser."""
+def _require_editable_status(order_status, action="change"):
+	"""Refuse an edit or deletion by a user without an edit role for this status in the Order Receipt
+	workflow (e.g. Warehouse Staff on a Received order). Frappe applies those roles only in the browser."""
 
 	if not order_status or not get_workflow_name("Order Receipt"):
 		return
 
 	edit_roles = {state.allow_edit for state in get_workflow("Order Receipt").states if state.state == order_status}
 	if edit_roles and not edit_roles.intersection(frappe.get_roles()):
-		frappe.throw(f"This order is {order_status}, so you can no longer change it.", frappe.PermissionError)
+		frappe.throw(f"This order is {order_status}, so you can no longer {action} it.", frappe.PermissionError)
 
 
 def _require_editable_order(docname):

@@ -112,6 +112,29 @@ class UnitTestSetSwapPrices(UnitTestCase):
 		)
 		new_doc.insert.assert_called_once()
 
+	def test_new_price_without_create_permission_writes_nothing(self):
+		"""Permission to create a price is checked before any existing price is changed."""
+
+		def has_permission(doctype, permission, **options):
+			if permission == "create":
+				raise frappe.PermissionError
+			return True
+
+		with (
+			patch(f"{_MODULE}.frappe.has_permission", side_effect=has_permission),
+			patch(f"{_MODULE}.frappe.db.exists", side_effect=lambda doctype, name: name == "PRICE-SWAP-PROD-1"),
+			patch(f"{_MODULE}.frappe.db.set_value") as mock_set_value,
+			patch(f"{_MODULE}.frappe.get_doc") as mock_get_doc,
+		):
+			with self.assertRaises(frappe.PermissionError):
+				set_swap_prices({"PROD-1": 10, "PROD-2": 12})
+			mock_set_value.assert_not_called()
+			mock_get_doc.assert_not_called()
+
+			# Changing only existing prices needs no create permission.
+			set_swap_prices({"PROD-1": 10})
+			mock_set_value.assert_called_once_with("Product Price", "PRICE-SWAP-PROD-1", "price", 10.0)
+
 	def test_empty_prices_does_nothing(self):
 		"""No prices means no database calls at all."""
 		with (

@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-22
 **Issue:** [#57](https://github.com/Barries-Development-Team/Bullwheel/issues/57)
-**Status:** All four phases implemented 2026-12-23. Before releasing, do the production
-check in Phase 1 step 1.
+**Status:** All four phases implemented 2026-12-23. The Phase 1 step 1 check is done: the only
+override, on Product Price, was cleared on the dev site and in production on 2026-12-23.
 **Basis:** Bullwheel 1.2.10 and Frappe 16.68.0. All phases were tested on a throwaway site with
 no Ascend database, Phase 3 in a browser. None of them has been tried against Ascend or a real printer.
 
@@ -71,8 +71,8 @@ This phase alone fixes the reported problems.
 
 1. **Check production for overrides first.** List the `Custom DocPerm` records whose parent is a
    Bullwheel DocType. If any exist, the new JSON permissions will have no effect on those DocTypes.
-   Copy anything worth keeping into the table above, then add a patch that calls
-   `frappe.permissions.reset_perms` for them. To list them:
+   Copy anything worth keeping into the table above. The patch `reset_role_permission_overrides`
+   then calls `frappe.permissions.reset_perms` for them, once per site. To list them:
    `bench --site <site> execute frappe.get_all --args "['Custom DocPerm']" --kwargs "{'pluck': 'parent', 'distinct': True}"`
 2. **Add the permission rows** to the DocType JSON files, per the table.
 3. **Update the `Order Receipt Receiving` workflow** on the dev site and re-export the fixture:
@@ -103,7 +103,7 @@ user could call the rest, whatever their role.
 
 | Where | Problem | Fix |
 |---|---|---|
-| Ascend DocType lists | Frappe's list endpoints (`frappe.desk.reportview.get`, `get_list`, `get_count`) skip the permission check for virtual DocTypes, and so does our `get_list`. Any logged-in user can request Ascend User records | Wrap the three through `override_whitelisted_methods`: check read (or select), then call the original. Do not put the check in the controller's `get_list`, because internal `frappe.get_all` calls use it too |
+| Ascend DocType lists | Frappe's list endpoints (`frappe.desk.reportview.get`, `get_list`, `get_count`) skip the permission check for virtual DocTypes, and so does our `get_list`. Any logged-in user can request Ascend User records | Wrap the three through `override_whitelisted_methods`: check read (or select), then call the original. Do not put the check in the controller's `get_list`, because internal `frappe.get_all` calls use it too. `frappe.client.get_count` and `/api/v2/doctype/<doctype>/count` call Frappe's count directly, skipping the overrides, so the controller's `get_count` checks as well |
 | `set_swap_prices` | Changes existing prices with `frappe.db.set_value`, which skips permissions | Require write on Product Price, or on New Product for a pending product, plus create for a new price. Check every row before writing any |
 | `queue_update_table`, `queue_add_or_increment_item` | The save happens in a background job. A user without access sees "Queued" or "Added" and the change is silently lost | Check write on the Order Receipt before queueing |
 | `export_received_batch` | The re-download path never saves, so it never checks | Check write at the top, for both paths |
@@ -112,8 +112,8 @@ user could call the rest, whatever their role.
 | Read-only lookups: `scan_item`, `get_vendor_id`, `get_values`, `get_swap_prices`, `get_product_locations`, `resolve_scanned_product`, `get_pending_products`, `generate_vpn`, `vendor_product_match_count`, `generate_description`, `compute_swap_and_online_price` | No check | Read on the DocType being looked up |
 
 `get_recommended_print_media` stays open on purpose, as its docstring explains. Order
-Receipt now also enforces the workflow's edit roles on the server, both when a change is queued and when
-the order is saved, so only System Manager can change a Received order. Frappe enforces those roles only
+Receipt now also enforces the workflow's edit roles on the server, when a change is queued, when the order
+is saved and when it is deleted, so only System Manager can change or delete a Received order. Frappe enforces those roles only
 in the browser. Exporting a Received order still works for both warehouse roles, because it only marks
 rows received.
 
@@ -173,6 +173,9 @@ To roll back, reinstall the previous release and migrate. User role assignments 
 
 - **Warehouse Managers may write, create and delete Description Templates** (Carter, 2026-12-22). Staff
   stay read-only. Frappe still refuses to delete a template that a New Product uses.
+
+- **Only System Managers may delete a Received order** (Carter, 2026-12-23). Managers keep delete on
+  Order Receipt for orders not yet received. The check follows the workflow's edit roles for Received.
 
 **Open**
 

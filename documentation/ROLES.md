@@ -25,8 +25,8 @@ Managers can export whatever they can read. Staff can export only New Product an
 | Zebra Printer Label, Ascend User, Bullwheel Settings, SQL Server, API Integration Settings | – | – |
 
 The `Order Receipt Receiving` workflow adds its own limits: Staff and Managers can mark an order
-arrived, only Managers and System Managers can complete receiving, and only System Managers can change a
-Received order. Both warehouse roles can still export a Received order.
+arrived, only Managers and System Managers can complete receiving, and only System Managers can change or
+delete a Received order. Both warehouse roles can still export a Received order.
 
 ## Where permissions live
 
@@ -71,7 +71,9 @@ In client scripts, show a button only to users who can use it, with `frm.has_per
 
 Changing a DocType in Role Permissions Manager stores `Custom DocPerm` rows on that site. Frappe then
 ignores **all** permissions in that DocType's JSON file, so later Bullwheel updates have no effect on it.
-`bench migrate` prints a warning naming the affected DocTypes. To see the rows, open the DocType in Role
+The update that brought in these roles deleted every such row once
+(`patches/reset_role_permission_overrides.py`). Overrides made since are kept, and `bench migrate`
+prints a warning naming the affected DocTypes. To see the rows, open the DocType in Role
 Permissions Manager. To drop them and return to the shipped permissions:
 
 ```bash

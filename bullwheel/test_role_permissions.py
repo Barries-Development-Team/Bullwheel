@@ -9,6 +9,9 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe import client
+from frappe.api import v2 as api_v2
+from frappe.desk import reportview
 from frappe.model.document import Document
 from frappe.model.workflow import apply_workflow
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -21,6 +24,7 @@ from bullwheel.ascend.doctype.vendor_product.vendor_product import VendorProduct
 from bullwheel.ascend.new_product_reconciliation import check_ascend, vendor_product_name
 from bullwheel.label_printing import print_labels
 from bullwheel.overrides import list_permissions
+from bullwheel.patches import reset_role_permission_overrides
 from bullwheel.warehouse.stock_handler import check_in_item, check_out_item
 
 STAFF = "Warehouse Staff"
@@ -112,6 +116,31 @@ class UnitTestOverrideWarning(UnitTestCase):
 		self._warn([]).assert_not_called()
 
 
+class IntegrationTestResetOverridesPatch(IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		frappe.db.savepoint("override_test")
+		self.addCleanup(frappe.clear_cache)
+		self.addCleanup(frappe.db.rollback, save_point="override_test")
+
+	def override(self, doctype):
+		"""Store a Custom DocPerm row, as Role Permissions Manager would."""
+		frappe.get_doc({
+			"doctype": "Custom DocPerm", "parent": doctype, "parenttype": "DocType", "parentfield": "permissions",
+			"role": "System Manager", "permlevel": 0, "read": 1,
+		}).insert(ignore_permissions=True)
+
+	def test_only_bullwheel_overrides_are_reset(self):
+		self.override("Label Printer")
+		self.override("ToDo")
+
+		with patch.object(reset_role_permission_overrides.click, "echo"):
+			reset_role_permission_overrides.execute()
+
+		self.assertEqual(role_permissions.overridden_doctypes(), [])
+		self.assertTrue(frappe.db.exists("Custom DocPerm", {"parent": "ToDo"}))
+
+
 class IntegrationTestWarehouseRoles(IntegrationTestCase):
 	"""Runs real tasks as a user holding only one role. Ascend and the printer are stubbed, and
 	everything is rolled back. These fail on a site whose permissions are overridden."""
@@ -158,8 +187,8 @@ class IntegrationTestWarehouseRoles(IntegrationTestCase):
 		product.db_insert()
 		return product
 
-	def make_order(self, status=None):
-		order = self.make("Order Receipt", po="ROLE-TEST-PO", vendor="Role Test Vendor", vpn_prefix="RT")
+	def make_order(self, status=None, po="ROLE-TEST-PO"):
+		order = self.make("Order Receipt", po=po, vendor="Role Test Vendor", vpn_prefix="RT")
 		if status:
 			order.db_set("order_status", status)
 		return order
@@ -227,10 +256,38 @@ class IntegrationTestWarehouseRoles(IntegrationTestCase):
 				self.assertEqual(apply(user, "Mark Arrived"), "Arrived (Not Received)")
 				frappe.db.rollback(save_point="one_user")
 
+		with self.assertRaises(frappe.PermissionError):
+			apply("outsider", "Mark Arrived")
+
 		apply("staff", "Mark Arrived")
 		with self.assertRaises(frappe.ValidationError):
 			apply("staff", "Complete Receiving")
 		self.assertEqual(apply("manager", "Complete Receiving"), "Received")
+
+	def test_save_a_received_order(self):
+		"""The workflow lets only a System Manager edit a Received order, and Frappe enforces that only
+		in the browser. Marking rows exported is still allowed."""
+		order = self.make_order("Received").name
+
+		def save(**flags):
+			document = frappe.get_doc("Order Receipt", order)
+			document.flags.update(flags)
+			document.shipping_charges = 25
+			document.save()
+
+		self.assert_allowed_for(set(), save)
+		self.assert_allowed_for({"staff", "manager"}, lambda: save(marking_exported=True))
+		save()  # As Administrator, who holds System Manager.
+
+	def test_delete_an_order(self):
+		"""Managers may delete an order until it is Received. Then only a System Manager may."""
+		submitted = self.make_order("Submitted").name
+		self.assert_allowed_for({"manager"}, lambda: frappe.delete_doc("Order Receipt", submitted))
+
+		received = self.make_order("Received", po="ROLE-TEST-PO-2").name
+		self.assert_allowed_for(set(), lambda: frappe.delete_doc("Order Receipt", received))
+		frappe.delete_doc("Order Receipt", received)  # As Administrator, who holds System Manager.
+		self.assertFalse(frappe.db.exists("Order Receipt", received))
 
 	def test_change_an_order(self):
 		order = self.make_order().name
@@ -258,11 +315,23 @@ class IntegrationTestWarehouseRoles(IntegrationTestCase):
 			self.assert_allowed_for({"staff", "manager"}, match)
 
 	def test_list_ascend_users(self):
+		"""Every route to a list or count, including those that call Frappe's count directly and so
+		skip the overrides in hooks.py. A count with filters would reveal the values filtered on."""
+
 		def request(endpoint):
-			frappe.local.form_dict = frappe._dict(doctype="Ascend User", fields='["name"]')
+			# The parameters the desk's list view sends. Without `distinct`, a count fails before it
+			# reaches the controller, but anyone can add it to the request.
+			frappe.local.form_dict = frappe._dict(doctype="Ascend User", fields='["name"]', filters="[]", distinct="0")
 			endpoint()
 
-		for endpoint in (list_permissions.get, list_permissions.get_list, list_permissions.get_count):
+		for endpoint in (
+			list_permissions.get,
+			list_permissions.get_list,
+			list_permissions.get_count,
+			reportview.get_count,
+			lambda: client.get_count("Ascend User", filters={"name": ["like", "a%"]}),
+			lambda: api_v2.count("Ascend User"),
+		):
 			self.assert_allowed_for(set(), lambda endpoint=endpoint: request(endpoint))
 
 	def test_edit_a_description_template(self):

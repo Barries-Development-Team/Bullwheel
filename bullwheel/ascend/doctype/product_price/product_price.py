@@ -111,13 +111,18 @@ def set_swap_prices(prices):
 	for doctype in {doctype for doctype, _, _ in entries}:
 		frappe.has_permission(NEW_PRODUCT if doctype == NEW_PRODUCT else "Product Price", "write", throw=True)
 
+	ascend_products = [name for doctype, name, _ in entries if doctype != NEW_PRODUCT]
+	existing = {name for name in ascend_products if frappe.db.exists("Product Price", f"PRICE-SWAP-{name}")}
+	if any(name not in existing for name in ascend_products):
+		frappe.has_permission("Product Price", "create", throw=True)
+
 	for doctype, name, price in entries:
 		if doctype == NEW_PRODUCT:
 			frappe.db.set_value(NEW_PRODUCT, name, "swap_price", price)
 			continue
 
 		price_name = f"PRICE-SWAP-{name}"
-		if frappe.db.exists("Product Price", price_name):
+		if name in existing:
 			frappe.db.set_value("Product Price", price_name, "price", price)
 		else:
 			frappe.get_doc(
