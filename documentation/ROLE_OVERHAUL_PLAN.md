@@ -2,9 +2,9 @@
 
 **Date:** 2026-12-22
 **Issue:** [#57](https://github.com/Barries-Development-Team/Bullwheel/issues/57)
-**Status:** Phases 1 to 3 implemented 2026-12-23. Phase 4 is not. Before releasing, do the production
+**Status:** All four phases implemented 2026-12-23. Before releasing, do the production
 check in Phase 1 step 1.
-**Basis:** Bullwheel 1.2.10 and Frappe 16.68.0. Phases 1 to 3 were tested on a throwaway site with
+**Basis:** Bullwheel 1.2.10 and Frappe 16.68.0. All phases were tested on a throwaway site with
 no Ascend database, Phase 3 in a browser. None of them has been tried against Ascend or a real printer.
 
 ## Why non-admins are blocked
@@ -140,17 +140,16 @@ can still open the four workspaces, but finds them empty.
 
 ## Phase 4: Keep it from regressing
 
-- **Permission table test.** Hold the table above in one Python dict and compare it with every DocType
-  JSON file. It fails when a new DocType has no entry, or when Manager has less than Staff.
-- **Endpoint test.** List every `@frappe.whitelist()` function and fail on one that is neither guarded
-  nor on a short list of deliberately open endpoints.
-- **Role tests** with a Staff user, a Manager user and a user with neither role: create a shelf, check an
-  item in, print (printer mocked), run an order through the workflow, change a price, match an imported
-  New Product as Staff, list Ascend Users, edit a Description Template as Manager and as Staff.
-- **Template tests:** every starter template still renders, and one that calls `frappe` fails.
-- **Migrate warning** when a Bullwheel DocType has Custom DocPerm rows, since they silently override git.
-- **Documentation:** add `ROLES.md` (the table, and how to give a new DocType permissions), and update
-  `CLAUDE.md` and `CHANGELOG.md`.
+- **Permission table test** (`test_role_permissions.py`). Holds the table in one Python dict and compares
+  it with every DocType JSON file. It fails when a DocType has no entry, or when Manager has less than Staff.
+- **Endpoint test** (`test_endpoint_permissions.py`). Finds every `@frappe.whitelist()` function and fails
+  on one that is neither tested for a permission check nor on the short list of open endpoints.
+- **Role tests** (`test_role_permissions.py`) with a Staff user, a Manager and a user with neither role:
+  create a shelf, check an item in and out, print, receive and change an order, change a price, match an
+  imported New Product, list Ascend Users, and edit and delete a Description Template.
+- **Template tests** were added in Phase 1.
+- **Migrate warning** (`role_permissions.py`) when a Bullwheel DocType has Custom DocPerm rows.
+- **Documentation:** [`ROLES.md`](ROLES.md) is the guide to keep current. This plan is a record.
 
 ## Rollout
 

@@ -9,6 +9,7 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 - Warehouse Staff and Warehouse Managers can now print labels, create warehouse locations, receive orders and create New Products without the System Manager role.
 - Adding an item to an order you cannot edit now shows an error, instead of reporting success and losing the change.
 - System Managers can now use the receiving actions without also holding a warehouse role.
+- Migrating now warns when role permissions changed on the site override the ones shipped with Bullwheel.
 - Warehouse Managers can create, edit and delete Description Templates. Updates no longer overwrite templates changed on the site.
 
 ### Security

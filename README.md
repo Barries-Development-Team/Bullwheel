@@ -117,6 +117,7 @@ See [`CLAUDE.md`](CLAUDE.md) for the full development context, coding convention
 
 | Doc | Covers |
 |---|---|
+| [`ROLES.md`](documentation/ROLES.md) | What each role may do, and how to change it |
 | [`MSSQLDatabase.md`](documentation/MSSQLDatabase.md) | The SQL Server connection/query handler |
 | [`VIRTUAL_DOCTYPE_DEVELOPMENT.md`](documentation/VIRTUAL_DOCTYPE_DEVELOPMENT.md) | Building a new virtual DocType over an Ascend table |
 | [`MONKEY_PATCH.md`](documentation/MONKEY_PATCH.md) | The virtual-DocType link-title patch |

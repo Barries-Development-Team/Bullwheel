@@ -125,6 +125,8 @@ before_migrate = [
     "bullwheel.label_printing.validate_label_slots.validate_label_slots",
 ]
 
+after_migrate = ["bullwheel.role_permissions.warn_about_permission_overrides"]
+
 
 # Installation
 # ------------
