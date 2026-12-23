@@ -40,7 +40,6 @@ fixtures = [
         "doctype": "Workflow Action Master",
         "filters": [["name", "in", ["Mark Arrived", "Complete Receiving"]]]
     },
-    "Description Template",
     {
         "doctype": "Role",
         "filters": [["name", "in", ["Warehouse Staff", "Warehouse Manager"]]]
@@ -131,7 +130,7 @@ before_migrate = [
 # ------------
 
 # before_install = "bullwheel.install.before_install"
-# after_install = "bullwheel.install.after_install"
+after_install = "bullwheel.install.after_install"
 
 # Uninstallation
 # ------------

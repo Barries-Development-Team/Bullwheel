@@ -2,6 +2,18 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
+## [Unreleased]
+
+### Changes
+
+- Warehouse Staff and Warehouse Managers can now print labels, create warehouse locations, receive orders and create New Products without the System Manager role.
+- System Managers can now use the receiving actions without also holding a warehouse role.
+- Warehouse Managers can create, edit and delete Description Templates. Updates no longer overwrite templates changed on the site.
+
+### Security
+
+- Description Templates can now read only the product they describe, not the rest of the database.
+
 ## [1.2.10] - December 21, 2026
 
 - Hotfix: fixed unhandled attribute in Warehouse doctypes' get_invalid_links().
