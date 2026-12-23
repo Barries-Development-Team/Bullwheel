@@ -8,8 +8,12 @@ from frappe.tests import IntegrationTestCase, UnitTestCase
 
 from bullwheel.ascend.doctype.vendor_product.vendor_product import (
 	PART_NUMBER_LIMIT,
+	_build_vpn,
 	generate_vpn,
 )
+
+VENDOR_MODULE = 'bullwheel.ascend.doctype.vendor_product.vendor_product'
+TEST_VENDOR_ID = '00000000-0000-0000-0000-000000000001'  # Vendors.ID is a uniqueidentifier in Ascend.
 
 
 # On IntegrationTestCase, the doctype test records and all
@@ -33,26 +37,52 @@ class IntegrationTestVendorProduct(IntegrationTestCase):
 
 
 class UnitTestGenerateVpnCharacterLimit(UnitTestCase):
+	"""Every test here runs against a mocked MSSQLDatabase. Unit tests must never reach the live
+	Ascend SQL Server, so the patches are started in setUp for the whole class rather than per test."""
+
+	def setUp(self):
+		"""Replace the Ascend connection with a mock that reports no existing VendorProducts row."""
+		self.fake_database = MagicMock()
+		self.fake_database.__enter__.return_value = self.fake_database
+		self.fake_database.sql.return_value = []
+
+		for target, replacement in (
+			('MSSQLDatabase', MagicMock(return_value=self.fake_database)),
+			('get_default_ascend_database', MagicMock(return_value=None)),
+		):
+			patcher = patch(f'{VENDOR_MODULE}.{target}', replacement)
+			patcher.start()
+			self.addCleanup(patcher.stop)
 
 	def test_model_is_truncated_to_fit_the_limit(self):
-		"""A base VPN over PART_NUMBER_LIMIT gets "model" trimmed by exactly the overage."""
-		fake_database = MagicMock()
-		fake_database.__enter__.return_value = fake_database
-		fake_database.sql.return_value = []  # no existing VendorProducts row for any candidate
+		"""A VPN over PART_NUMBER_LIMIT gets "model" trimmed by exactly the overage, since prefix and
+		brand are already at or below their minimums."""
+		result = generate_vpn(vendor_id=TEST_VENDOR_ID, vpn_prefix='AB', brand='CD', model='M' * 50)
 
+		expected = f"AB-CdM{'m' * 15}-1"
+		self.assertEqual(len(expected), PART_NUMBER_LIMIT)
+		self.assertEqual(result, expected)
+		self.fake_database.sql.assert_called_once()
+
+	def test_long_prefix_is_shortened_to_fit_the_limit(self):
+		"""An oversized prefix is the only component above its minimum, so it alone is shortened."""
+		result = generate_vpn(vendor_id=TEST_VENDOR_ID, vpn_prefix='A' * 50, brand='CD', model='M')
+
+		expected = f"{'A' * 17}-CdM-1"
+		self.assertEqual(len(expected), PART_NUMBER_LIMIT)
+		self.assertEqual(result, expected)
+
+	def test_build_raises_when_components_at_minimum_still_exceed_the_limit(self):
+		"""Once every component is at its minimum the counter can still push the VPN over the limit
+		(it is never truncated); that must raise instead of returning an oversized PartNumber."""
+		parts = {name: 'X' * 10 for name in ('vpn_prefix', 'brand', 'model', 'color', 'size')}
+		with self.assertRaises(ValueError):
+			_build_vpn(parts, counter=10 ** 8)
+
+	def test_generate_vpn_turns_an_unfittable_vpn_into_a_validation_error(self):
+		"""generate_vpn surfaces _build_vpn's ValueError as a frappe.ValidationError for the form."""
 		with (
-			patch('bullwheel.ascend.doctype.vendor_product.vendor_product.MSSQLDatabase', return_value=fake_database),
-			patch('bullwheel.ascend.doctype.vendor_product.vendor_product.get_default_ascend_database', return_value=None),
+			patch(f'{VENDOR_MODULE}._build_vpn', side_effect=ValueError('too long')),
+			self.assertRaises(frappe.ValidationError),
 		):
-			result = generate_vpn(vendor_id=1, vpn_prefix='AB', brand='CD', model='M' * 50)
-
-		expected_base = f"AB-CD-{'M' * 39}"
-		self.assertEqual(len(expected_base), PART_NUMBER_LIMIT)
-		self.assertEqual(result, f"{expected_base}-1")
-
-	def test_throws_when_still_over_limit_after_truncating_model(self):
-		"""If the non-model components alone already exceed the limit, truncating "model" to
-		nothing still can't fit — this must raise instead of silently inserting an oversized
-		PartNumber into Ascend."""
-		with self.assertRaises(frappe.ValidationError):
-			generate_vpn(vendor_id=1, vpn_prefix='A' * 50, brand='CD', model='M')
+			generate_vpn(vendor_id=TEST_VENDOR_ID, vpn_prefix='AB', brand='CD', model='M')

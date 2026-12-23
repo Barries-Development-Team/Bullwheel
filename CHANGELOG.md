@@ -21,6 +21,17 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 - Received orders can now be changed or deleted only by System Managers. Previously only the browser enforced this.
 - Buttons, scan boxes and workspace blocks are now hidden from users who do not have permission to use them.
 
+## [1.2.11] - December 23, 2026
+
+### Bug Fixes
+
+- New Product Swap and Online prices are now set to 0 when the MSRP is blank, instead of raising a type error.
+
+### Tests
+
+- Vendor part number tests now match the VPN Generator version 2 format and 23-character limit.
+- Added Ascend database mocking.
+
 ## [1.2.10] - December 21, 2026
 
 - Hotfix: fixed unhandled attribute in Warehouse doctypes' get_invalid_links().
