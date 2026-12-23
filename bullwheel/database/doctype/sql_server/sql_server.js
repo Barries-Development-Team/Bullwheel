@@ -3,6 +3,8 @@
 
 frappe.ui.form.on('SQL Server', {
     refresh(frm) {
+        if (!frm.has_perm('write')) return;
+
         const button = frm.add_custom_button(__('Test Connection'), () => {
             frappe.show_alert({ message: __('Testing connection...'), indicator: 'blue' });
 

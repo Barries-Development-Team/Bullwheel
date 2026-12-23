@@ -50,7 +50,7 @@ const STATUS_ACTION_BUTTONS = [
 ];
 
 function add_status_action_buttons(frm) {
-	if (frm.is_new()) {
+	if (frm.is_new() || !frm.has_perm("write")) {
 		return;
 	}
 
@@ -92,21 +92,25 @@ function add_product_action_buttons(frm) {
 	bullwheel.printing.add_print_button({ frm, label: "Print Ascend Tag", slot: "ascend_tag" });
 	bullwheel.printing.add_print_button({ frm, label: "Print Online Tag", slot: "online_tag" });
 
-	frm.add_custom_button(__("Check In"), () => {
-		bullwheel.warehouse.check_in_item({ product: frm.doc.name, product_type: "New Product" });
-	}, __("Check In/Out"));
+	if (frappe.model.can_write("Warehouse Location")) {
+		frm.add_custom_button(__("Check In"), () => {
+			bullwheel.warehouse.check_in_item({ product: frm.doc.name, product_type: "New Product" });
+		}, __("Check In/Out"));
 
-	frm.add_custom_button(__("Check Out"), () => {
-		bullwheel.warehouse.check_out_item({ product: frm.doc.name, product_type: "New Product" });
-	}, __("Check In/Out"));
+		frm.add_custom_button(__("Check Out"), () => {
+			bullwheel.warehouse.check_out_item({ product: frm.doc.name, product_type: "New Product" });
+		}, __("Check In/Out"));
+	}
 
-	frm.add_custom_button(__("Find Product"), () => {
-		bullwheel.warehouse.product_location_dialog({
-			product_sku: frm.doc.name,
-			product_type: "New Product",
-			description: frm.doc.description,
+	if (frappe.model.can_read("Warehouse Location")) {
+		frm.add_custom_button(__("Find Product"), () => {
+			bullwheel.warehouse.product_location_dialog({
+				product_sku: frm.doc.name,
+				product_type: "New Product",
+				description: frm.doc.description,
+			});
 		});
-	});
+	}
 }
 
 // Re-derive Swap Price and Online Price from the selected Product Pricing Rule and the current

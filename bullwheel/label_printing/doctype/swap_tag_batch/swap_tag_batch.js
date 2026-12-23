@@ -49,6 +49,11 @@ function setup_scan_box(frm) {
 	const field = frm.get_field('scan_here');
 	if (!field) return;
 
+	// Scanning adds rows to the form, so it is only useful to someone who can save them.
+	const can_edit = frm.has_perm('write');
+	frm.toggle_display('scan_here', can_edit);
+	if (!can_edit) return;
+
 	field.$wrapper.empty();
 	const control = frappe.ui.form.make_control({
 		df: {
@@ -258,7 +263,9 @@ async function handle_print_enabled_labels(frm) {
 
 frappe.ui.form.on('Swap Tag Batch', {
 	refresh(frm) {
-		frm.add_custom_button(__('Print Enabled Labels'), () => handle_print_enabled_labels(frm));
+		if (frappe.model.can_read('Label Printer')) {
+			frm.add_custom_button(__('Print Enabled Labels'), () => handle_print_enabled_labels(frm));
+		}
 
 		setup_scan_box(frm);
 	}

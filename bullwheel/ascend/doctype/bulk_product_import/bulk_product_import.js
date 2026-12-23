@@ -4,7 +4,7 @@
 
 frappe.ui.form.on('Bulk Product Import', {
     refresh(frm) {
-        if (frm.is_new() || frm.doc.status === 'Exported') {
+        if (frm.is_new() || frm.doc.status === 'Exported' || !frm.has_perm('write')) {
             return;
         }
 

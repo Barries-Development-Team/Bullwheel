@@ -2,10 +2,10 @@
 
 **Date:** 2026-12-22
 **Issue:** [#57](https://github.com/Barries-Development-Team/Bullwheel/issues/57)
-**Status:** Phases 1 and 2 implemented 2026-12-23. Phases 3 and 4 are not. Before releasing, do the production
+**Status:** Phases 1 to 3 implemented 2026-12-23. Phase 4 is not. Before releasing, do the production
 check in Phase 1 step 1.
-**Basis:** Bullwheel 1.2.10 and Frappe 16.68.0. Phases 1 and 2 were tested on a throwaway site with
-no Ascend database. They have not been tried in a browser or against Ascend.
+**Basis:** Bullwheel 1.2.10 and Frappe 16.68.0. Phases 1 to 3 were tested on a throwaway site with
+no Ascend database, Phase 3 in a browser. None of them has been tried against Ascend or a real printer.
 
 ## Why non-admins are blocked
 
@@ -121,12 +121,22 @@ rows received.
 
 The server enforces the rules. This phase avoids buttons that end in an error.
 
-- **Ascend Product:** show *Edit Swap Price* and *Edit Online Price* only with write on Product Price. Both warehouse roles have it,
-  so this matters only for roles added later.
-- **Order Receipt:** hide the scan box, item actions and exports without write access.
-- **SQL Server and Label Printer:** show *Test Connection* only with write access.
-- **Workspaces:** no work expected. Frappe already hides sidebar links to DocTypes a user cannot read,
-  and desk users can read the custom blocks. Confirm on the dev site.
+The buttons follow the user's permissions, not role names, so a role added later works without changes.
+
+| Shown only with | What |
+|---|---|
+| Write on Product Price | *Edit Swap Price*, *Edit Online Price* |
+| Write on Warehouse Location | *Check In*, *Check Out*, the shelf scan box |
+| Read on Warehouse Location | *Find Product*, *Find Products*, the Warehouse Locations block |
+| Read on Label Printer | Every print button, and the Swap Tag and Charger/BSS blocks |
+| Write on Order Receipt | The *Receiving* menu (exports and import instructions) |
+| Write on Order Receipt, and an edit role for its workflow state | *Order Item Actions* and the scan box |
+| Write on New Product | *Check Ascend* and the status actions |
+| Write on the form's own DocType | *Test Connection* (SQL Server, Label Printer), the Bulk Product Import buttons, the Swap Tag Batch scan box |
+
+Frappe already hides sidebar links and shortcuts to DocTypes a user cannot read. It does not hide our
+custom workspace blocks, so those check permissions in their own scripts. A user with no warehouse role
+can still open the four workspaces, but finds them empty.
 
 ## Phase 4: Keep it from regressing
 

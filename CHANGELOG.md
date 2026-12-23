@@ -17,6 +17,7 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 - Printing, price changes, order exports, connection tests and product lookups now check the user's permissions on the server.
 - Ascend lists, including Ascend User, can no longer be requested by users without access to them.
 - Received orders can now be changed only by System Managers. Previously only the browser enforced this.
+- Buttons, scan boxes and workspace blocks are now hidden from users who do not have permission to use them.
 
 ## [1.2.10] - December 21, 2026
 
