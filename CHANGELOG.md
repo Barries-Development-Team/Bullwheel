@@ -4,6 +4,8 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 
 ## [Unreleased]
 
+## [1.3.0] - December 28, 2026
+
 ### Changes
 
 - Warehouse Staff and Warehouse Managers can now print labels, create warehouse locations, receive orders and create New Products without the System Manager role.

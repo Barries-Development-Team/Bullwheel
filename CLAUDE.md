@@ -64,7 +64,7 @@ A warehouse and operations utility application for Barrie's Ski and Sports.
 
 ### Software License
 
-All Rights Reserved with a private GitHub repository. No open source license. A copyright header in source files:
+All Rights Reserved. The GitHub repository and the Docker Hub image are public, so never commit secrets. No open source license. A copyright header in source files:
 
 ```python
 # Copyright (c) 2026 Barrie's Ski and Sports
