@@ -102,7 +102,10 @@ def get_configured_label(slot: str):
 	try:
 		return get_label(slot)
 	except PrintLabelNotConfigured:
-		frappe.throw(f"No label is configured for '{slot}' in Bullwheel Settings ▸ Printing ▸ Labels.")
+		frappe.throw(
+			f"No label is configured for '{slot}'. Ask a System Manager to choose one in "
+			"Bullwheel Settings ▸ Printing ▸ Labels."
+		)
 
 
 def get_enabled_printer(printer_name: str):

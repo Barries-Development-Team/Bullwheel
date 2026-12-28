@@ -25,8 +25,8 @@ Managers can export whatever they can read. Staff can export only New Product an
 | Zebra Printer Label, Ascend User, Bullwheel Settings, SQL Server, API Integration Settings | – | – |
 
 The `Order Receipt Receiving` workflow adds its own limits: Staff and Managers can mark an order
-arrived, only Managers and System Managers can complete receiving, and only System Managers can change or
-delete a Received order. Both warehouse roles can still export a Received order.
+arrived, only Managers and System Managers can complete receiving, and only System Managers can change,
+rename or delete a Received order. Both warehouse roles can still export a Received order.
 
 ## Where permissions live
 

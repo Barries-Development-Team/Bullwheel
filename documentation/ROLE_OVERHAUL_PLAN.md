@@ -113,7 +113,7 @@ user could call the rest, whatever their role.
 
 `get_recommended_print_media` stays open on purpose, as its docstring explains. Order
 Receipt now also enforces the workflow's edit roles on the server, when a change is queued, when the order
-is saved and when it is deleted, so only System Manager can change or delete a Received order. Frappe enforces those roles only
+is saved, renamed or deleted, so only System Manager can do any of these to a Received order. Frappe enforces those roles only
 in the browser. Exporting a Received order still works for both warehouse roles, because it only marks
 rows received.
 

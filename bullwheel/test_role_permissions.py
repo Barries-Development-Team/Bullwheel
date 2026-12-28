@@ -100,6 +100,18 @@ class UnitTestShippedPermissions(UnitTestCase):
 				self.assertLessEqual(granted_rights(rows, STAFF), granted_rights(rows, MANAGER))
 
 
+class UnitTestNavigation(UnitTestCase):
+	def test_warehouse_roles_can_find_what_they_may_use(self):
+		"""A DocType no sidebar or workspace links to looks like one the user has no access to."""
+		linked = set()
+		for pattern, table in (("*/sidebar/*/*.json", "items"), ("*/workspace/*/*.json", "shortcuts")):
+			for path in Path(frappe.get_app_path("bullwheel")).glob(pattern):
+				linked |= {row.get("link_to") for row in json.loads(path.read_text(encoding="utf-8")).get(table, [])}
+
+		usable = {doctype for doctype, (staff, manager) in ROLE_PERMISSIONS.items() if staff or manager}
+		self.assertEqual(usable - linked, set())
+
+
 class UnitTestOverrideWarning(UnitTestCase):
 	def _warn(self, doctypes):
 		with (
@@ -288,6 +300,28 @@ class IntegrationTestWarehouseRoles(IntegrationTestCase):
 		self.assert_allowed_for(set(), lambda: frappe.delete_doc("Order Receipt", received))
 		frappe.delete_doc("Order Receipt", received)  # As Administrator, who holds System Manager.
 		self.assertFalse(frappe.db.exists("Order Receipt", received))
+
+	def test_rename_an_order(self):
+		"""Renaming changes the PO number without saving, so it needs its own check."""
+		submitted = self.make_order("Submitted").name
+		received = self.make_order("Received", po="ROLE-TEST-PO-2").name
+
+		def rename(name):
+			return frappe.rename_doc("Order Receipt", name, "ROLE-TEST-PO-3", show_alert=False)
+
+		for user in ("staff", "manager"):
+			with self.subTest(user=user), self.set_user(self.users[user]):
+				frappe.db.savepoint("one_user")
+				self.assertEqual(rename(submitted), "ROLE-TEST-PO-3")
+				frappe.db.rollback(save_point="one_user")
+
+				with self.assertRaisesRegex(frappe.PermissionError, "no longer rename"):
+					rename(received)
+
+		with self.set_user(self.users["manager"]), self.assertRaisesRegex(frappe.PermissionError, "no longer merge into"):
+			frappe.rename_doc("Order Receipt", submitted, received, merge=True, show_alert=False)
+
+		self.assertEqual(rename(received), "ROLE-TEST-PO-3")  # As Administrator, who holds System Manager.
 
 	def test_change_an_order(self):
 		order = self.make_order().name

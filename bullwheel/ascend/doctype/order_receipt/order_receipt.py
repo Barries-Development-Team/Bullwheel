@@ -85,6 +85,13 @@ class OrderReceipt(Document):
 		a PO export, so only the workflow's edit roles for Received (System Manager) may delete it."""
 		_require_editable_status(self.order_status, action="delete")
 
+	def before_rename(self, old, new, merge=False):
+		"""Refuse to rename an order the user may no longer edit. The name is the PO number, and a rename
+		skips validate. Merging also adds to the order merged into, so that one is checked too."""
+		_require_editable_status(self.order_status, action="rename")
+		if merge:
+			_require_editable_status(frappe.db.get_value("Order Receipt", new, "order_status"), action="merge into")
+
 	@property
 	def total_order_items(self):
 		total = 0
@@ -106,7 +113,7 @@ class OrderReceipt(Document):
 		return self.subtotal + self.shipping_charges
 
 def _require_editable_status(order_status, action="change"):
-	"""Refuse an edit or deletion by a user without an edit role for this status in the Order Receipt
+	"""Refuse an edit, rename or deletion by a user without an edit role for this status in the Order Receipt
 	workflow (e.g. Warehouse Staff on a Received order). Frappe applies those roles only in the browser."""
 
 	if not order_status or not get_workflow_name("Order Receipt"):
