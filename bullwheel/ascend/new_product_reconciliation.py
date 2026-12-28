@@ -153,7 +153,7 @@ def check_ascend(names=None) -> dict:
 	if result["waiting"]:
 		lines.append(f"{result['waiting']} not found in Ascend yet — import their Vendor Products sheet first.")
 	if result["failed"]:
-		lines.append(f"Could not match: {', '.join(result['failed'])}. See the Error Log.")
+		lines.append(f"Could not match: {', '.join(result['failed'])}. Ask a System Manager to check the Error Log.")
 	frappe.msgprint(
 		"<br>".join(lines) or "Nothing is waiting to be imported.",
 		title="Check Ascend",

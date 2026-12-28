@@ -40,7 +40,6 @@ fixtures = [
         "doctype": "Workflow Action Master",
         "filters": [["name", "in", ["Mark Arrived", "Complete Receiving"]]]
     },
-    "Description Template",
     {
         "doctype": "Role",
         "filters": [["name", "in", ["Warehouse Staff", "Warehouse Manager"]]]
@@ -126,12 +125,14 @@ before_migrate = [
     "bullwheel.label_printing.validate_label_slots.validate_label_slots",
 ]
 
+after_migrate = ["bullwheel.role_permissions.warn_about_permission_overrides"]
+
 
 # Installation
 # ------------
 
 # before_install = "bullwheel.install.before_install"
-# after_install = "bullwheel.install.after_install"
+after_install = "bullwheel.install.after_install"
 
 # Uninstallation
 # ------------
@@ -240,9 +241,12 @@ scheduler_events = {
 # Overriding Methods
 # ------------------------------
 #
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "bullwheel.event.get_events"
-# }
+# Frappe does not check permissions when these list a virtual DocType (see overrides/list_permissions.py).
+override_whitelisted_methods = {
+    "frappe.desk.reportview.get": "bullwheel.overrides.list_permissions.get",
+    "frappe.desk.reportview.get_list": "bullwheel.overrides.list_permissions.get_list",
+    "frappe.desk.reportview.get_count": "bullwheel.overrides.list_permissions.get_count",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,

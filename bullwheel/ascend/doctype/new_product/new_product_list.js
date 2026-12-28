@@ -5,6 +5,8 @@
 // (re)loaded, e.g. by Data Export, and a redeclared global const throws a SyntaxError.
 frappe.listview_settings['New Product'] = {
 	onload(listview) {
+		if (!frappe.model.can_write('New Product')) return;
+
 		// Looks for Vendor Products Ascend now holds for Exported/Pending New Products and matches
 		// them. Also runs on a schedule; this is for "I just imported it".
 		listview.page.add_inner_button(__('Check Ascend'), () => {

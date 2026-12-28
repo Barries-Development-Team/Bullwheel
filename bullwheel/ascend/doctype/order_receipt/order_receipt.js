@@ -149,13 +149,20 @@ function make_grid_selectable_only(frm, config) {
 	grid.refresh();
 }
 
+// Whether the user may change this order: write access, and an edit role for the order's current
+// workflow state (frm.read_only). The server enforces both, see _require_editable_order in
+// order_receipt.py. Exporting needs only write access, so it stays available on a Received order.
+function can_edit_order(frm) {
+	return frm.has_perm('write') && !frm.read_only;
+}
+
 // Wire the Add/Edit/Remove buttons and grid locking for one child table. Buttons are
 // grouped into a "<noun>" dropdown (frm.add_custom_button's 3rd arg) so each table gets
 // one toolbar entry instead of three flat buttons.
 function show_table_buttons(frm, config) {
 	make_grid_selectable_only(frm, config);
 
-	if (frm.fields_dict.order_status.value == "Received") { return }
+	if (!can_edit_order(frm) || frm.fields_dict.order_status.value == "Received") { return }
 	
 	frm.add_custom_button(__(`Add ${config.noun}`), () => open_dialog(frm, config, {job: 'add'}), __('Order Item Actions'));
 	frm.add_custom_button(__(`Edit ${config.noun}`), () => {
@@ -411,6 +418,10 @@ function setup_scan_box(frm) {
 	const field = frm.get_field('scan_item');
 	if (!field) return;
 
+	const can_edit = can_edit_order(frm);
+	frm.toggle_display('scan_item', can_edit);
+	if (!can_edit) return;
+
 	if (field.scan_control && field.scan_control.$input && field.scan_control.$input.closest('body').length) {
 		return;
 	}
@@ -493,6 +504,69 @@ function prompt_vpn_prefix(frm) {
 	});
 }
 
+// Export and import actions, for users who can write to the order.
+function add_receiving_buttons(frm) {
+	frm.add_custom_button(__('Export Received Batch'), () => {
+		frappe.confirm(`This task should only be performed by a member of the Receiving Team.<br>
+						All unreceived items will be marked as received. Do you wish to continue?<br>
+						For more information, select "Import Instructions".`,
+			() => { // Yes
+				const url = '/api/method/bullwheel.ascend.doctype.order_receipt.order_receipt.export_received_batch'
+					+ '?docname=' + encodeURIComponent(frm.doc.name);
+				window.open(url);
+			}, () => { // No
+				return
+		})
+        	},__("Receiving"));
+
+	frm.add_custom_button(__('Re-download Full Export'), () => {
+		// For a download that failed in the browser: exports every order item again and marks nothing.
+		window.open('/api/method/bullwheel.ascend.doctype.order_receipt.order_receipt.export_received_batch'
+			+ '?redownload=1&docname=' + encodeURIComponent(frm.doc.name));
+	},__("Receiving"));
+
+	if (frappe.model.can_write('New Product')) {
+		frm.add_custom_button(__('Check Ascend for Imports'), () => {
+			// Matches this order's exported New Products to the products Ascend created.
+			frappe.call({
+				method: 'bullwheel.ascend.new_product_reconciliation.check_ascend',
+				args: {names: (frm.doc.order_items || []).filter((row) => row.item_type === 'New Product').map((row) => row.vpn)},
+				freeze: true,
+				freeze_message: __('Checking Ascend...'),
+				callback: () => frm.reload_doc(),
+			});
+		},__("Receiving"));
+	}
+
+	frm.add_custom_button(__('Import Instructions'), () => {
+		frappe.msgprint({
+			title: __('Ascend Order Import Instructions'),
+			indicator: 'green',
+			message: __(`Note: This task should be performed by a member of the Receiving Team.
+						<div style='margin-top: 20px;'></div>
+					After exporting the received batch, a file is downloaded to your computer. If the order contains New Products it is a ZIP holding a "Vendor Products" spreadsheet (the new products and the vendor part numbers for existing products) and a "PO" spreadsheet (VPN, Cost, and Quantity for the Order); otherwise it is the "PO" spreadsheet alone. New products are not in Ascend until the Vendor Products spreadsheet is imported, so it must be imported <b>first</b>.
+						<div style='margin-top: 20px;'></div>
+					<b>Vendor Products Import Steps</b> (skip when there is no Vendor Products spreadsheet)<br>
+					1. In Ascend, select File > Import > Vendor Products.<br>
+					2. Choose <b>this order's vendor</b> when asked. The spreadsheet does not name the vendor.<br>
+					3. Select the "Vendor Products" spreadsheet and import it.<br>
+					Bullwheel matches the imported products automatically within a few minutes (or press Check Ascend on the New Product list).
+					<div style='margin-top: 20px;'></div>
+						<b>Order Import Steps</b><br>
+						1. Open Orders from either the Ascend Desktop or the Database Explorer.<br>
+						2. Add a new order.<br>
+						3. Select the vendor associated with the order.<br>
+						4. In the PO Number field, enter the vendor name, PO number, and the batch number. (e.g. Jackson Base Camp June 2026 Demo Batch 1)<br>
+						5. Select File > Import from Excel...<br>
+						6. In the File Explorer, navigate to and select the downloaded "PO" spreadsheet.<br>
+						7. Check the (Select All) box, and hit OK.<br>
+						8. Select Check > All.<br>
+						9. Save the order and, if provided, enter the invoice number when prompted.
+				`)
+		});
+	},__("Receiving"));
+}
+
 frappe.ui.form.on("Order Receipt", {
 	before_save(frm) {
 		// Vendor is itself a required field: if it's missing, let the normal mandatory-field
@@ -503,63 +577,7 @@ frappe.ui.form.on("Order Receipt", {
 		if (!frm.is_new()) {
 			// Regenerates the buttons so that the receiving actions are always before the table actions.
 			frm.clear_custom_buttons(); 
-			frm.add_custom_button(__('Export Received Batch'), () => {
-				frappe.confirm(`This task should only be performed by a member of the Receiving Team.<br>
-								All unreceived items will be marked as received. Do you wish to continue?<br>
-								For more information, select "Import Instructions".`,
-					() => { // Yes
-						const url = '/api/method/bullwheel.ascend.doctype.order_receipt.order_receipt.export_received_batch'
-							+ '?docname=' + encodeURIComponent(frm.doc.name);
-						window.open(url);
-					}, () => { // No
-						return
-				})
-        	},__("Receiving"));
-
-			frm.add_custom_button(__('Re-download Full Export'), () => {
-				// For a download that failed in the browser: exports every order item again and marks nothing.
-				window.open('/api/method/bullwheel.ascend.doctype.order_receipt.order_receipt.export_received_batch'
-					+ '?redownload=1&docname=' + encodeURIComponent(frm.doc.name));
-			},__("Receiving"));
-
-			frm.add_custom_button(__('Check Ascend for Imports'), () => {
-				// Matches this order's exported New Products to the products Ascend created.
-				frappe.call({
-					method: 'bullwheel.ascend.new_product_reconciliation.check_ascend',
-					args: {names: (frm.doc.order_items || []).filter((row) => row.item_type === 'New Product').map((row) => row.vpn)},
-					freeze: true,
-					freeze_message: __('Checking Ascend...'),
-					callback: () => frm.reload_doc(),
-				});
-			},__("Receiving"));
-
-			frm.add_custom_button(__('Import Instructions'), () => {
-				frappe.msgprint({
-					title: __('Ascend Order Import Instructions'),
-					indicator: 'green',
-					message: __(`Note: This task should be performed by a member of the Receiving Team.
-								<div style='margin-top: 20px;'></div>
-							After exporting the received batch, a file is downloaded to your computer. If the order contains New Products it is a ZIP holding a "Vendor Products" spreadsheet (the new products and the vendor part numbers for existing products) and a "PO" spreadsheet (VPN, Cost, and Quantity for the Order); otherwise it is the "PO" spreadsheet alone. New products are not in Ascend until the Vendor Products spreadsheet is imported, so it must be imported <b>first</b>.
-								<div style='margin-top: 20px;'></div>
-							<b>Vendor Products Import Steps</b> (skip when there is no Vendor Products spreadsheet)<br>
-							1. In Ascend, select File > Import > Vendor Products.<br>
-							2. Choose <b>this order's vendor</b> when asked. The spreadsheet does not name the vendor.<br>
-							3. Select the "Vendor Products" spreadsheet and import it.<br>
-							Bullwheel matches the imported products automatically within a few minutes (or press Check Ascend on the New Product list).
-							<div style='margin-top: 20px;'></div>
-								<b>Order Import Steps</b><br>
-								1. Open Orders from either the Ascend Desktop or the Database Explorer.<br>
-								2. Add a new order.<br>
-								3. Select the vendor associated with the order.<br>
-								4. In the PO Number field, enter the vendor name, PO number, and the batch number. (e.g. Jackson Base Camp June 2026 Demo Batch 1)<br>
-								5. Select File > Import from Excel...<br>
-								6. In the File Explorer, navigate to and select the downloaded "PO" spreadsheet.<br>
-								7. Check the (Select All) box, and hit OK.<br>
-								8. Select Check > All.<br>
-								9. Save the order and, if provided, enter the invoice number when prompted.
-						`)
-				});
-			},__("Receiving"));
+			if (frm.has_perm('write')) add_receiving_buttons(frm);
 
 			frm.add_custom_button(__('Open Product'), () => {
 				const rows = frm.fields_dict.order_items.grid.get_selected_children();

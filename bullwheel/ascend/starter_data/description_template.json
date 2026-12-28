@@ -1,0 +1,152 @@
+[
+ {
+  "doctype": "Description Template",
+  "template_name": "11-Sun Glasses",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Sunglasses"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "14-Snowboard Traction Pad",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Traction Pad"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "13-Board Scraper",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Board Scraper"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "15- Ski/Snowboard lock",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Ski/snowboard lock"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "16- Tuning",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Tuning"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "20-Ski Bag",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Ski Bag"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "Snowboard Binding",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}{% endif %}\n Snowboard Binding - \n{%- if doc.color %} {{ doc.color }}{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "Retail Ski",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}cm{% endif %}\n Skis"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "Used Ski",
+  "template": "Used \n{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}cm{% endif %} Skis\n{%- if doc.binding_brand_and_model %} w/ {{ doc.binding_brand_and_model }} Bindings{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "6-Jackets",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}{% endif %}\n Jacket\n{%- if doc.color %} {{ doc.color }}{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "12-Snowboard Leash",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Snowboard Leash"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "17-Ski Accessories",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Ski Accessories"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "27- Backpack",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Backpack"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "19-Snowboard Bag",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Snowboard Bag"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "23-Goggle",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Goggles"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "21-Gaiter",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Gaiter"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "18-EZ Format",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} "
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "22-Socks",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Socks"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "24- Helmet",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Helmet"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "10-Used Snowboard",
+  "template": "Used {{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}cm{% endif %}\n Snowboard\n{%- if doc.color %} - {{ doc.color }}{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "26-Beanie",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Beanie"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "5-Ski Binding",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}{% endif %}\n Ski Binding\n{%- if doc.color %} {{ doc.color }}{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "4-Snowboard Binding",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}{% endif %}\n Snowboard Binding - \n{%- if doc.color %} {{ doc.color }}{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "3-Snowboard",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}cm{% endif %}\n Snowboard\n{%- if doc.color %} - {{ doc.color }}{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "1-Retail Ski",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}cm{% endif %}\n Skis"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "9-Gloves",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Gloves"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "8-Ski Boot",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}{% endif %}\n Ski Boot - \n{%- if doc.color %} {{ doc.color }}{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "7-Snowboard Boot",
+  "template": "{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}{% endif %}\n Snowboard Boot - \n{%- if doc.color %} {{ doc.color }}{% endif %}"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "25-Used Ski Boot",
+  "template": "Used {{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{%- if doc.gender %} {{ doc.gender }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.color %} {{ doc.color }}{% endif %}\n{%- if doc.size %} {{ doc.size }}{% endif %} Ski Boot"
+ },
+ {
+  "doctype": "Description Template",
+  "template_name": "2-Used Ski",
+  "template": "Used \n{{ doc.brand }} \n{%- if doc.year %} {{ doc.year }}{% endif %}\n{{ doc.style_name }}\n{%- if doc.size %} {{ doc.size }}cm{% endif %} Skis\n{%- if doc.binding_brand_and_model %} w/ {{ doc.binding_brand_and_model }} Bindings{% endif %}"
+ }
+]

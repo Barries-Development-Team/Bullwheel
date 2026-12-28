@@ -601,7 +601,8 @@ async function send_to_browser_print_service({ printer_name, media_type, dpi, zp
 //                   'bullwheel.label_printing.print_labels'.
 //
 // A callback that resolves nothing is a normal outcome, not an error: the user is told
-// via `empty_message` and nothing is printed.
+// via `empty_message` and nothing is printed. A user who cannot read Label Printer gets no
+// button, since they could not choose a printer.
 bullwheel.printing.add_print_button = function ({
 	frm,
 	label,
@@ -612,6 +613,8 @@ bullwheel.printing.add_print_button = function ({
 	empty_message,
 	method = DEFAULT_PRINT_METHOD,
 }) {
+	if (!frappe.model.can_read('Label Printer')) return;
+
 	frm.add_custom_button(
 		__(label),
 		async () => {
@@ -677,6 +680,8 @@ bullwheel.printing.add_list_print_button = function ({
 	empty_message,
 	method = DEFAULT_PRINT_METHOD,
 }) {
+	if (!frappe.model.can_read('Label Printer')) return;
+
 	listview.page.add_actions_menu_item(
 		__(label),
 		() => {

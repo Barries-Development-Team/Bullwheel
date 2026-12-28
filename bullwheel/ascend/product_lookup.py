@@ -58,6 +58,8 @@ def resolve_scanned_product(identifier: str) -> dict | None:
 	resolves to its Ascend Product. When the identifier matches several products equally well (a
 	part number several vendors' products share, a duplicate UPC), returns {"candidates": [...]}
 	instead, each in the single-product shape, so the screen can ask which one was meant."""
+	frappe.has_permission("Ascend Product", "read", throw=True)
+	frappe.has_permission("New Product", "read", throw=True)
 	identifier = (identifier or "").strip()
 	if not identifier:
 		return None

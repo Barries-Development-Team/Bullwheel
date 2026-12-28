@@ -48,6 +48,11 @@ function setup_scan_box(frm) {
 	const field = frm.get_field('scan_here');
 	if (!field) return;
 
+	// Scanning adds rows to the form, so it is only useful to someone who can save them.
+	const can_edit = frm.has_perm('write');
+	frm.toggle_display('scan_here', can_edit);
+	if (!can_edit) return;
+
 	field.$wrapper.empty();
 	const control = frappe.ui.form.make_control({
 		df: {

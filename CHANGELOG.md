@@ -2,6 +2,27 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
+## [Unreleased]
+
+### Changes
+
+- Warehouse Staff and Warehouse Managers can now print labels, create warehouse locations, receive orders and create New Products without the System Manager role.
+- Adding an item to an order you cannot edit now shows an error, instead of reporting success and losing the change.
+- System Managers can now use the receiving actions without also holding a warehouse role.
+- Migrating now warns when role permissions changed on the site override the ones shipped with Bullwheel.
+- This update removes any such changes to Bullwheel DocTypes once, so the new permissions take effect.
+- The Ascend sidebar now lists New Products, Bulk Product Imports, Product Prices and Product Pricing Rules.
+- Messages about a missing label or a failed Ascend match now say to ask a System Manager, instead of pointing to a page warehouse users cannot open.
+- Warehouse Managers can create, edit and delete Description Templates. Updates no longer overwrite templates changed on the site.
+
+### Security
+
+- Description Templates can now read only the product they describe, not the rest of the database.
+- Printing, price changes, order exports, connection tests and product lookups now check the user's permissions on the server.
+- Ascend lists and counts, including Ascend User, can no longer be requested by users without access to them.
+- Received orders can now be changed, renamed or deleted only by System Managers. Previously only the browser enforced this.
+- Buttons, scan boxes and workspace blocks are now hidden from users who do not have permission to use them.
+
 ## [1.2.11] - December 23, 2026
 
 ### Bug Fixes

@@ -4,7 +4,7 @@
 
 """Unit tests for AbstractVirtualDocType's query builders and schema validation.
 
-All tests are pure unit tests with no SQL Server dependency (get_count is exercised
+All tests are pure unit tests with no SQL Server dependency (_count is exercised
 against a mocked MSSQLDatabase). SCHEMA_CONFIG uses the field config format: every
 entry is a dict of per-field options, with the table defaulting to TABLE_NAME and
 column names bracket-quoted by the framework. See schema_config.py for the contract.
@@ -628,9 +628,7 @@ class UnitTestExcludeNullName(UnitTestCase):
 			patch('bullwheel.ascend.virtual_doctype_base.MSSQLDatabase', return_value=fake_database),
 			patch('bullwheel.ascend.virtual_doctype_base.get_default_ascend_database', return_value=None),
 		):
-			count = _ExcludeNullNameVirtualDocType.get_count(
-				doctype='Ascend User', filters=[], fields=[], distinct=False, save_user_settings=False, strict=None,
-			)
+			count = _ExcludeNullNameVirtualDocType._count(filters=[])
 
 		self.assertIn('WHERE Users.[EmployeeId] IS NOT NULL', captured['query'])
 		self.assertEqual(count, 3)
@@ -951,13 +949,8 @@ class UnitTestGetCount(UnitTestCase):
 			patch('bullwheel.ascend.virtual_doctype_base.MSSQLDatabase', return_value=fake_database),
 			patch('bullwheel.ascend.virtual_doctype_base.get_default_ascend_database', return_value=None),
 		):
-			count = _SimpleVirtualDocType.get_count(
-				doctype='Simple Virtual DocType',
+			count = _SimpleVirtualDocType._count(
 				filters=[('Simple Virtual DocType', 'description', '=', 'Red Ski')],
-				fields=[],
-				distinct=False,
-				save_user_settings=False,
-				strict=None,
 			)
 
 		self.assertEqual(count, 7)
@@ -1249,10 +1242,7 @@ class UnitTestRelatedFieldWhereClause(UnitTestCase):
 		fake_database = _fake_database([[{'count': 1}]])
 		database_patch, server_patch = _patched_database(fake_database)
 		with database_patch, server_patch:
-			_RelatedFieldVirtualDocType.get_count(
-				doctype='Product', filters=[('Product', 'name', '=', 'ABC-1')], fields=[],
-				distinct=False, save_user_settings=False, strict=None,
-			)
+			_RelatedFieldVirtualDocType._count(filters=[('Product', 'name', '=', 'ABC-1')])
 		query, _values = fake_database.calls[0]
 		self.assertNotIn('JOIN', query)
 		self.assertIn('EXISTS (SELECT 1 FROM VendorProducts', query)

@@ -10,3 +10,4 @@ bullwheel.patches.set_order_item_type
 bullwheel.patches.mark_existing_new_products_imported
 bullwheel.patches.set_product_types
 bullwheel.patches.regenerate_duplicate_pending_vpns
+bullwheel.patches.reset_role_permission_overrides

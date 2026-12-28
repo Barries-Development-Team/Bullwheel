@@ -38,6 +38,7 @@ class BulkProductImport(Document):
 def get_pending_products(vendor: str) -> list[str]:
 	"""Names of the vendor's Pending New Products, oldest first — the ones that are not on any
 	import sheet yet."""
+	frappe.has_permission("New Product", "read", throw=True)
 	return frappe.get_all(
 		"New Product", filters={"vendor": vendor, "status": "Pending"}, order_by="creation asc", pluck="name"
 	)

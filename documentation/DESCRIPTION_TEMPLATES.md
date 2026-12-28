@@ -15,6 +15,17 @@ a deployment. No `bench restart` or `migrate` is needed to add, edit, or remove 
 | `ascend/doctype/new_product/new_product.py` | `generate_description(template_name, product)` — whitelisted preview endpoint. `NewProduct.validate()` — authoritative re-render on every save. |
 | `ascend/doctype/new_product/new_product.js` | Client-side real-time preview: calls `generate_description` whenever `description_template` or a field in `DESCRIPTION_SOURCE_FIELDS` changes, and writes the result into `description`. |
 
+## Who can edit templates, and what they can do
+
+Warehouse Managers and System Managers can create, edit and delete templates; Warehouse Staff can
+only read them. A template renders in its own Jinja sandbox that receives only `doc`. There is no
+`frappe` object and none of Frappe's extra filters, so a template cannot read other records, send
+email or make web requests. Jinja's built-in filters and tags all work.
+
+Templates are **not** a fixture. `ascend/starter_data/description_template.json` is loaded once, when
+the app is installed on a new site; after that the site's database is the only copy of any change, so
+it must be included in backups.
+
 ## How it's wired up
 
 - **While editing:** changing `description_template`, or any field listed in `DESCRIPTION_SOURCE_FIELDS` at the top of `new_product.js`, calls the whitelisted `generate_description` method with the form's current (unsaved) values and writes the result into `description`. This is a `frappe.call` to a static method rather than `frm.call`, per this app's performance convention — no document instantiation on the server for what fires on every relevant field blur.

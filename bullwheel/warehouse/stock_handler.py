@@ -16,6 +16,7 @@ def get_product_locations(product: str, product_type: str = "Ascend Product") ->
 	Warehouse Location paired with its on-hand quantity. A New Product already matched to its
 	Ascend Product is looked up as that Ascend Product.
 	"""
+	frappe.has_permission("Warehouse Location", "read", throw=True)
 	product_type, product = effective_product(product_type, product)
 	rows = frappe.db.get_all(
 		"Location Inventory",

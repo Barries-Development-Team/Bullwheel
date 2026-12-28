@@ -489,6 +489,7 @@ def generate_description(template_name, product):
 	preview the rendered Description before save. `product` carries the in-progress form
 	values (not yet saved), so the template renders against exactly what the user currently
 	sees rather than the last-saved document."""
+	frappe.has_permission("Description Template", "read", throw=True)
 	if isinstance(product, str):
 		product = frappe.parse_json(product)
 
@@ -566,6 +567,7 @@ def compute_swap_and_online_price(msrp: float | str | None = None, product_prici
 	runs: a blank price ("", e.g. a REST insert or the save path, which does not cast numeric
 	fields) must reach the blank check below instead of being rejected. Non-numeric text still
 	raises at float(msrp)."""
+	frappe.has_permission("Product Pricing Rule", "read", throw=True)
 	computed_prices = {
 		'swap_price': 0.0,
 		'online_price': 0.0
