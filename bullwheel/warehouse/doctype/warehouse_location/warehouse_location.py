@@ -8,11 +8,12 @@ from bullwheel.warehouse.doctype.location_inventory.location_inventory import fi
 
 class WarehouseLocation(NestedSet):
 
-	def get_invalid_links(self, is_submittable=False, prefetched=None):
+	def get_invalid_links(self, *args, **kwargs):
 		"""Frappe's link check for this location, plus a bulk check of its inventory rows' products
 		(Location Inventory skips its own per-row check, which loaded every row's Ascend Product on
-		every save). Invalid products are reported through Frappe's usual "Could not find" error."""
-		invalid_links, cancelled_links = super().get_invalid_links(is_submittable, prefetched=prefetched)
+		every save). Invalid products are reported through Frappe's usual "Could not find" error.
+		Arguments go to Frappe untouched, so one added by a Frappe update cannot break saving."""
+		invalid_links, cancelled_links = super().get_invalid_links(*args, **kwargs)
 		invalid_links.extend(find_invalid_inventory_products(self.location_inventory_quantities))
 		return invalid_links, cancelled_links
 

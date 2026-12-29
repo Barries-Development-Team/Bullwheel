@@ -1,0 +1,93 @@
+# Runs the Bullwheel test suite on a fresh site, against the Frappe release that production is pinned to.
+# That release is set in one place: bullwheel-build/versions.env on the main branch of the frappe_docker
+# fork. After changing it, use "Run workflow" on the Actions page to test Bullwheel against it.
+name: Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSIONS_URL: https://raw.githubusercontent.com/Barries-Development-Team/frappe_docker/main/bullwheel-build/versions.env
+
+jobs:
+  tests:
+    name: Bullwheel tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=2s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Read the pinned Frappe version
+        run: |
+          versions=$(curl --fail --silent --show-error --location --retry 3 "$VERSIONS_URL")
+          version=$(sed -n 's/^FRAPPE_VERSION=//p' <<< "$versions")
+          if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::No valid FRAPPE_VERSION in $VERSIONS_URL"
+            exit 1
+          fi
+          echo "FRAPPE_VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes mariadb-client
+
+      - name: Install Frappe
+        run: |
+          echo "Testing against Frappe $FRAPPE_VERSION"
+          pip install frappe-bench
+          bench init --frappe-branch "$FRAPPE_VERSION" --python "$(which python)" \
+            --skip-redis-config-generation --skip-assets --no-backups ~/frappe-bench
+          git -C ~/frappe-bench/apps/frappe log -1 --format='Frappe commit: %h %cd %s'
+
+      - name: Install Bullwheel
+        run: |
+          cd ~/frappe-bench
+          bench get-app --skip-assets bullwheel "$GITHUB_WORKSPACE"
+          bench setup requirements --dev
+          bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app bullwheel
+          bench --site test_site set-config allow_tests true
+
+      - name: Run tests
+        run: |
+          cd ~/frappe-bench
+          bench --site test_site run-tests --app bullwheel
