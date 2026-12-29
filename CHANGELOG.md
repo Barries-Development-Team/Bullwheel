@@ -2,18 +2,6 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
-## [Unreleased]
-
-### Changes
-
-- Arguments that a Frappe update adds to an internal method Bullwheel overrides no longer stop Warehouse Locations or Order Receipts from saving.
-
-### Tests
-
-- Added tests that save Warehouse Locations with inventory rows.
-- Added tests that fail when Frappe changes the signature of an internal method Bullwheel overrides or patches.
-- The test suite now runs on GitHub on every push, and nightly against the newest Frappe v16 code.
-
 ## [1.3.0] - December 28, 2026
 
 ### Changes
@@ -26,6 +14,11 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 - The Ascend sidebar now lists New Products, Bulk Product Imports, Product Prices and Product Pricing Rules.
 - Messages about a missing label or a failed Ascend match now say to ask a System Manager, instead of pointing to a page warehouse users cannot open.
 - Warehouse Managers can create, edit and delete Description Templates. Updates no longer overwrite templates changed on the site.
+- Arguments that a Frappe update adds to an internal method Bullwheel overrides no longer stop Warehouse Locations or Order Receipts from saving.
+
+### Bug Fixes
+
+- New Product Swap and Online prices are now set to 0 when the MSRP is blank, instead of raising a type error.
 
 ### Security
 
@@ -35,16 +28,13 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 - Received orders can now be changed, renamed or deleted only by System Managers. Previously only the browser enforced this.
 - Buttons, scan boxes and workspace blocks are now hidden from users who do not have permission to use them.
 
-## [1.2.11] - December 23, 2026
-
-### Bug Fixes
-
-- New Product Swap and Online prices are now set to 0 when the MSRP is blank, instead of raising a type error.
-
 ### Tests
 
 - Vendor part number tests now match the VPN Generator version 2 format and 23-character limit.
 - Added Ascend database mocking.
+- Added tests that save Warehouse Locations with inventory rows.
+- Added tests that fail when Frappe changes the signature of an internal method Bullwheel overrides or patches.
+- The test suite now runs on GitHub on every push, and nightly against the newest Frappe v16 code.
 
 ## [1.2.10] - December 21, 2026
 
