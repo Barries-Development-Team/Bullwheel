@@ -4,9 +4,12 @@
 
 import re
 import uuid
+from datetime import datetime, timedelta
+from decimal import Decimal
 
 import frappe
 from frappe.model.document import Document
+from frappe.utils import get_datetime, get_timespan_date_range
 
 from bullwheel.database.SQLServer import MSSQLDatabase
 from bullwheel.bullwheel_core import get_default_ascend_database, print_console_warning
@@ -311,18 +314,57 @@ class AbstractVirtualDocType(Document):
 	@classmethod
 	def _format_condition(cls, sql_column: str, operator: str, value, values: list) -> str:
 		"""Render one 'column operator value' SQL fragment, appending its bound value to `values`.
-		The operator must appear in OPERATOR_MAP; the 'is' operator ("set"/"not set" list-view
-		filters) translates to an IS [NOT] NULL check with no bound value."""
+		The operator must appear in OPERATOR_MAP, apart from three rendered specially: 'is'
+		("set"/"not set" list-view filters) becomes an IS [NOT] NULL check with no bound value,
+		and 'between' and 'timespan' become a range check."""
 		operator_key = str(operator).lower()
 		if operator_key == 'is':
 			return f'{sql_column} IS NOT NULL' if str(value).lower() == 'set' else f'{sql_column} IS NULL'
+
+		if operator_key == 'timespan':
+			date_range = get_timespan_date_range(str(value).lower())
+			if date_range is None:
+				frappe.throw(f"Unsupported timespan '{value}' for {cls.__name__}.")
+			return cls._range_condition_sql(sql_column, date_range, values)
+		if operator_key == 'between':
+			return cls._range_condition_sql(sql_column, value, values)
 
 		sql_operator = OPERATOR_MAP.get(operator_key)
 		if sql_operator is None:
 			frappe.throw(f"Unsupported filter operator '{operator}' for {cls.__name__}.")
 
+		if operator_key in ('in', 'not in'):
+			if isinstance(value, str):
+				value = [part.strip() for part in value.split(',')]
+			# As in Frappe, an empty list matches only blank values; `IN ()` is not valid SQL.
+			value = value or ['']
+
 		values.append(value)
 		return f'{sql_column} {sql_operator} %s'
+
+	@classmethod
+	def _range_condition_sql(cls, sql_column: str, bounds, values: list) -> str:
+		"""Render an inclusive range check, appending its two bound values to `values`. Numbers are
+		compared as they are; anything else is read as a date. An end date with no time covers that
+		whole day, so it is compared as 'before the next day' — Ascend's dates carry a time, and a
+		plain BETWEEN would drop everything after midnight on the last day."""
+		if not isinstance(bounds, (list, tuple)) or len(bounds) != 2 or any(bound in (None, '') for bound in bounds):
+			frappe.throw(f"A 'between' filter on {cls.__name__} needs a start and an end, got {bounds!r}.")
+
+		start, end = bounds
+		if all(isinstance(bound, (int, float, Decimal)) for bound in bounds):
+			values.extend([start, end])
+			return f'({sql_column} >= %s AND {sql_column} <= %s)'
+
+		end_has_time = ':' in end if isinstance(end, str) else isinstance(end, datetime)
+		start, end = get_datetime(start), get_datetime(end)
+		if end_has_time:
+			end_operator = '<='
+		else:
+			end_operator = '<'
+			end += timedelta(days=1)
+		values.extend([start, end])
+		return f'({sql_column} >= %s AND {sql_column} {end_operator} %s)'
 
 	@classmethod
 	def _related_condition_sql(cls, related: dict, operator: str, value, values: list) -> str:
@@ -615,6 +657,8 @@ class AbstractVirtualDocType(Document):
 
 	@classmethod
 	def get_cached_value(cls, name: str, field: str, ttl = SHORT_CACHE_TTL_SECONDS):
+		"""Read one field of one record through Redis. The field must be flagged 'cache' in
+		SCHEMA_CONFIG. Returns None when Ascend has no such record. A ttl of None never expires."""
 
 		if field not in cls.cache_fields():
 			raise ValueError(f'Field "{field}" is not configured as cachable in DocType SCHEMA_CONFIG.')
@@ -624,7 +668,11 @@ class AbstractVirtualDocType(Document):
 		if cached_value := frappe.cache.get_value(key): # Check if cached value exists
 			return cached_value
 
-		value = cls.get_values(name=name, fields=[field]).get(field)
+		record = cls.get_values(name=name, fields=[field])
+		if record is None:
+			return None  # Not cached, so a record added to Ascend is found straight away.
+
+		value = record.get(field)
 		if ttl is not None:
 			frappe.cache.set_value(key, value, expires_in_sec = ttl)
 		else:

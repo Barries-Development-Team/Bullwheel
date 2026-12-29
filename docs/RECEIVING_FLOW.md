@@ -110,8 +110,9 @@ Pending New Products as Exported. The download is one of:
 - a single **PO** spreadsheet, when there are no New Products to import and nothing is held back
 - a **zip** holding `1 - Vendor Products`, `2 - PO`, and `NOT EXPORTED.txt` if any rows were held back
 
-Rows are held back, and stay unreceived, when their New Product is missing or cancelled, or is an
-Existing Product entry based on another New Product that Ascend does not have yet.
+Rows are held back, and stay unreceived, when their New Product is missing, cancelled or Import Failed, or
+is an Existing Product entry based on another New Product that Ascend does not have yet. Re-queue an
+Import Failed product to export its row.
 
 **Vendor Products must be imported before the PO**, or Ascend cannot find the new part numbers. The
 sheet does not name the vendor. Staff choose it during the import, so every sheet holds one vendor's

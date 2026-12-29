@@ -10,7 +10,7 @@ entry is a dict of per-field options, with the table defaulting to TABLE_NAME an
 column names bracket-quoted by the framework. See schema_config.py for the contract.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -534,8 +534,53 @@ class UnitTestBuildWhereClause(UnitTestCase):
 		"""Operators outside OPERATOR_MAP must never be interpolated into the query."""
 		with self.assertRaises(frappe.ValidationError):
 			_SimpleVirtualDocType._build_where_clause(
-				[], [('AscendProduct', 'description', 'timespan', 'today')], []
+				[], [('AscendProduct', 'description', 'descendants of', 'today')], []
 			)
+
+	def test_between_dates_include_the_whole_last_day(self):
+		"""List views send dates with no time; a record modified that afternoon must still match."""
+		values = []
+		clause = _SimpleVirtualDocType._build_where_clause(
+			values, filters=[('Product', 'description', 'Between', ['2026-12-01', '2026-12-29'])]
+		)
+		self.assertEqual(clause, 'WHERE ((Products.[Description] >= %s AND Products.[Description] < %s))')
+		self.assertEqual(values, [datetime(2026, 12, 1), datetime(2026, 12, 30)])
+
+	def test_between_keeps_an_explicit_end_time(self):
+		values = []
+		clause = _SimpleVirtualDocType._build_where_clause(
+			values, filters={'description': ['between', ['2026-12-01 08:00:00', datetime(2026, 12, 1, 17)]]}
+		)
+		self.assertIn('Products.[Description] <= %s', clause)
+		self.assertEqual(values, [datetime(2026, 12, 1, 8), datetime(2026, 12, 1, 17)])
+
+	def test_between_numbers_are_compared_as_numbers(self):
+		values = []
+		clause = _SimpleVirtualDocType._build_where_clause(values, filters=[('quantity', 'between', [0, 5])])
+		self.assertIn('Products.[Quantity] >= %s AND Products.[Quantity] <= %s', clause)
+		self.assertEqual(values, [0, 5])
+
+	def test_between_without_two_bounds_raises(self):
+		for bounds in (None, '2026-12-01', ['2026-12-01'], ['2026-12-01', None]):
+			with self.subTest(bounds=bounds), self.assertRaises(frappe.ValidationError):
+				_SimpleVirtualDocType._build_where_clause([], filters=[('description', 'between', bounds)])
+
+	def test_timespan_becomes_a_date_range(self):
+		values = []
+		clause = _SimpleVirtualDocType._build_where_clause(values, filters=[('description', 'Timespan', 'today')])
+		self.assertIn('Products.[Description] < %s', clause)
+		self.assertEqual(values[1] - values[0], timedelta(days=1))
+
+	def test_unknown_timespan_raises(self):
+		with self.assertRaises(frappe.ValidationError):
+			_SimpleVirtualDocType._build_where_clause([], filters=[('description', 'timespan', 'last eon')])
+
+	def test_in_accepts_comma_separated_text_and_empty_lists(self):
+		for given, bound in (('A, B', ['A', 'B']), ([], ['']), (['A'], ['A'])):
+			with self.subTest(given=given):
+				values = []
+				_SimpleVirtualDocType._build_where_clause(values, filters=[('description', 'in', given)])
+				self.assertEqual(values, [bound])
 
 	def test_name_filter_uses_expression(self):
 		"""A filter on 'name' resolves to NAME_EXPRESSION, so link-title and list name lookups
@@ -925,6 +970,58 @@ class UnitTestGetBulkShortCachedValues(UnitTestCase):
 		fake_set_value.assert_not_called()
 
 
+# ─── get_cached_value ─────────────────────────────────────────────────────────
+
+
+class _CachedFieldVirtualDocType(AbstractVirtualDocType):
+	"""One field flagged 'cache', as get_cached_value requires."""
+	TABLE_NAME = "Vendors"
+	SCHEMA_CONFIG = {
+		'name': {'column': 'Name'},
+		'id':   {'column': 'ID', 'cache': True},
+	}
+
+
+class UnitTestGetCachedValue(UnitTestCase):
+
+	def _get(self, record):
+		with (
+			patch('frappe.cache.get_value', return_value=None),
+			patch('frappe.cache.set_value') as fake_set_value,
+			patch.object(_CachedFieldVirtualDocType, 'get_values', return_value=record),
+		):
+			return _CachedFieldVirtualDocType.get_cached_value('Acme', 'id'), fake_set_value
+
+	def test_missing_record_returns_none_and_is_not_cached(self):
+		value, fake_set_value = self._get(None)
+		self.assertIsNone(value)
+		fake_set_value.assert_not_called()
+
+	def test_found_value_is_returned_and_cached(self):
+		value, fake_set_value = self._get(frappe._dict(id='VENDOR-ID'))
+		self.assertEqual(value, 'VENDOR-ID')
+		fake_set_value.assert_called_once()
+
+
+# ─── Standard modified fields ─────────────────────────────────────────────────
+
+
+class UnitTestModifiedFieldnames(UnitTestCase):
+
+	def test_every_controller_uses_frappes_names_for_the_modified_columns(self):
+		"""The desk sorts by and displays `modified` and `modified_by`; any other name hides them."""
+		from bullwheel.ascend.doctype.ascend_product.ascend_product import AscendProduct
+		from bullwheel.ascend.doctype.ascend_user.ascend_user import AscendUser
+		from bullwheel.ascend.doctype.product_category.product_category import ProductCategory
+		from bullwheel.ascend.doctype.vendor.vendor import Vendor
+		from bullwheel.ascend.doctype.vendor_product.vendor_product import VendorProduct
+
+		for controller in (AscendProduct, AscendUser, ProductCategory, Vendor, VendorProduct):
+			with self.subTest(controller=controller.__name__):
+				self.assertEqual(controller.SCHEMA_CONFIG['modified'], {'column': 'DateModified'})
+				self.assertEqual(controller.SCHEMA_CONFIG['modified_by'], {'column': 'ModifierID'})
+
+
 # ─── get_count ────────────────────────────────────────────────────────────────
 
 
@@ -1227,7 +1324,7 @@ class UnitTestRelatedFieldWhereClause(UnitTestCase):
 
 	def test_unsupported_operator_still_raises(self):
 		with self.assertRaises(frappe.ValidationError):
-			self._where([('Product', 'vendor_part_numbers', 'between', 'ABC-1')])
+			self._where([('Product', 'vendor_part_numbers', 'descendants of', 'ABC-1')])
 
 	def test_name_filter_widens_into_related_field_with_exists(self):
 		result, values = self._where([('Product', 'name', '=', 'ABC-1')])
