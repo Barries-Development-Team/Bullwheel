@@ -21,4 +21,4 @@ Start with [Getting Started](guides/getting-started.md), or pick a job:
 ## I develop or run Bullwheel
 
 - [Developing](developing.md): how Bullwheel is built, and how to extend it
-- [Operations](operations.md): permissions, the print service and Frappe upgrades
+- [Operations](operations.md): permissions, the print service, releases and Frappe upgrades

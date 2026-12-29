@@ -10,6 +10,7 @@ How Bullwheel is built, and how to extend it. Coding conventions are in the repo
 
 | I want to… | Page |
 |---|---|
+| Set up a development environment | [Development Environment](DEVELOPMENT_ENVIRONMENT.md) |
 | Show an Ascend table in Bullwheel | [Virtual DocTypes](VIRTUAL_DOCTYPE_DEVELOPMENT.md) |
 | Change receiving, New Products or the import sheets | [Receiving and New Products](RECEIVING_FLOW.md) |
 | Add a label, printer or print button | [Label Printing](LABEL_PRINTING.md) |
