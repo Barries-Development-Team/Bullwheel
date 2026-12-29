@@ -13,8 +13,8 @@ tracking where stock is kept. It works alongside **Ascend**, our point-of-sale s
 
 ## Sign in
 
-1. Open Bullwheel in your web browser. Chrome or Edge is a good choice.
-2. Enter your email and password.
+1. Open Bullwheel in your web browser. Firefox or Chrome is recommended.
+2. Enter your email/username and password. Alternatively, log in using an email link.
 
 No account, or missing a button this guide mentions? Ask your manager. What you can see and do depends on
 your role. For example, sales staff can find products, check them in and out, and print tags, but can't receive
