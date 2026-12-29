@@ -120,10 +120,15 @@ every upgrade.
 | Base class | `WarehouseLocation(NestedSet)` | `frappe.utils.nestedset` |
 | Monkey patch | `monkey_patches/virtual_link_title.py` | `Database.get_value`, `Database.get_values` |
 | Monkey patch | `monkey_patches/google_oauth_patch.py` | `_DOMAIN_CALLBACK_METHODS` in Frappe's Google OAuth module |
+| Endpoint override | `overrides/list_permissions.py`, set in `hooks.py` | `get`, `get_list` and `get_count` in `frappe.desk.reportview` |
 
 `Database.get_values` is the method Frappe's new link prefetch calls. The patch passes through
 every case it does not handle, and the prefetch skips virtual DocTypes. No conflict was found, but
 this patch deserves attention on every upgrade. See `MONKEY_PATCH.md` for how the patches work.
+
+The endpoint overrides add the permission check that Frappe skips when it lists a virtual DocType. If
+Frappe moves one of these endpoints or adds another, nothing crashes, but the check may be skipped and
+users could list Ascend records they have no access to. Check `reportview.py` for this on every upgrade.
 
 `bullwheel/test_frappe_internals.py` holds the last-reviewed signature of the four methods above, and
 fails when Frappe changes one. It compares signatures only: a change inside a method, in `NestedSet`
@@ -171,7 +176,7 @@ depend on which base image is used.
 | C1 | Add a Warehouse Location integration test that saves a location with inventory rows through `doc.save()` | Bullwheel | **Done**: `test_warehouse_location.py` |
 | C2 | Declare overrides of Frappe internals as `(self, *args, **kwargs)` and pass the arguments through, so a new keyword argument flows through instead of crashing | Bullwheel | **Done** |
 | C3 | Add a test per overridden internal that compares `inspect.signature(...)` with the last-reviewed signature, so CI fails when Frappe changes it | Bullwheel | **Done**: `test_frappe_internals.py` |
-| C4 | Add GitHub Actions CI: tests on every push against the pinned Frappe tag, plus a nightly run against `version-16` as an early warning | Bullwheel | Written: `.github/workflows/tests.yml`. Not yet run on GitHub. The nightly run starts once it is on `main` |
+| C4 | Add GitHub Actions CI: tests on every push against the pinned Frappe tag, read from `bullwheel-build/versions.env` in the `frappe_docker` fork | Bullwheel | **Done**: `.github/workflows/tests.yml`. First passed on GitHub on 2026-12-29 |
 
 C2 stops the crash and C3 still flags the change for review. Use them together.
 
@@ -268,13 +273,14 @@ change it there:
    `frappe/base:<tag>` exist on Docker Hub before it builds.
 2. Review what changed in the internals listed in finding 7:
    ```bash
-   git -C apps/frappe log v16.67.1..<new-tag> -- frappe/model/ frappe/database/ frappe/utils/nestedset.py frappe/integrations/
+   git -C apps/frappe log v16.67.1..<new-tag> -- frappe/model/ frappe/database/ frappe/utils/nestedset.py frappe/integrations/ frappe/desk/reportview.py
    ```
 3. Move the dev bench to the new tag and run the Bullwheel test suite. If a signature test fails,
-   review the code it names before updating the signature. Set `FRAPPE_REF` in
-   `.github/workflows/tests.yml` to the new tag, so CI tests the release you are about to deploy.
+   review the code it names before updating the signature.
 4. Run `bench migrate` against a restored copy of a production backup, using the new image.
-5. Set `FRAPPE_VERSION` in `bullwheel-build/versions.env` and commit it. Run
+5. Set `FRAPPE_VERSION` in `bullwheel-build/versions.env`, and push it to the fork's `main`. This is
+   the only place the version is set: Bullwheel's GitHub tests read it from there. Start them with
+   "Run workflow" on the Actions page, and wait for them to pass. Then run
    `bullwheel-build/build.sh`. It stops if the image's Frappe version doesn't match. Check
    `nginx -v` inside the image, then run the push commands it printed. Don't run `build.sh --push`
    at this point: it would build again and push an image you haven't checked.

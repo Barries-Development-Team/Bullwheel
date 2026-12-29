@@ -1,13 +1,10 @@
-# Runs the Bullwheel test suite on a fresh site.
-#   Every push:  against the Frappe release that production is pinned to.
-#   Every night: against the newest commit on Frappe's version-16 branch, as an early warning.
-# "Run workflow" on the Actions page does the same as the nightly run.
+# Runs the Bullwheel test suite on a fresh site, against the Frappe release that production is pinned to.
+# That release is set in one place: bullwheel-build/versions.env on the main branch of the frappe_docker
+# fork. After changing it, use "Run workflow" on the Actions page to test Bullwheel against it.
 name: Tests
 
 on:
   push:
-  schedule:
-    - cron: "0 9 * * *" # 09:00 UTC. GitHub runs schedules from the main branch only.
   workflow_dispatch:
 
 permissions:
@@ -18,8 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Keep the tag the same as FRAPPE_VERSION in bullwheel-build/versions.env (frappe_docker fork).
-  FRAPPE_REF: ${{ github.event_name == 'push' && 'v16.67.1' || 'version-16' }}
+  VERSIONS_URL: https://raw.githubusercontent.com/Barries-Development-Team/frappe_docker/main/bullwheel-build/versions.env
 
 jobs:
   tests:
@@ -51,6 +47,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Read the pinned Frappe version
+        run: |
+          versions=$(curl --fail --silent --show-error --location --retry 3 "$VERSIONS_URL")
+          version=$(sed -n 's/^FRAPPE_VERSION=//p' <<< "$versions")
+          if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::No valid FRAPPE_VERSION in $VERSIONS_URL"
+            exit 1
+          fi
+          echo "FRAPPE_VERSION=$version" >> "$GITHUB_ENV"
+
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
@@ -66,9 +72,9 @@ jobs:
 
       - name: Install Frappe
         run: |
-          echo "Testing against Frappe $FRAPPE_REF"
+          echo "Testing against Frappe $FRAPPE_VERSION"
           pip install frappe-bench
-          bench init --frappe-branch "$FRAPPE_REF" --python "$(which python)" \
+          bench init --frappe-branch "$FRAPPE_VERSION" --python "$(which python)" \
             --skip-redis-config-generation --skip-assets --no-backups ~/frappe-bench
           git -C ~/frappe-bench/apps/frappe log -1 --format='Frappe commit: %h %cd %s'
 

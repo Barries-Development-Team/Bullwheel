@@ -34,7 +34,7 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 - Added Ascend database mocking.
 - Added tests that save Warehouse Locations with inventory rows.
 - Added tests that fail when Frappe changes the signature of an internal method Bullwheel overrides or patches.
-- The test suite now runs on GitHub on every push, and nightly against the newest Frappe v16 code.
+- The test suite now runs on GitHub on every push, against the Frappe version production uses.
 
 ## [1.2.10] - December 21, 2026
 
