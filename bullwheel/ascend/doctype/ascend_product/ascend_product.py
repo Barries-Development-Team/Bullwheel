@@ -5,10 +5,10 @@
 
 This controller demonstrates the Virtual DocType framework: it declares only
 TABLE_NAME, JOIN_CONFIG and SCHEMA_CONFIG, and inherits all query logic
-(load_from_db, get_list, get_count, get_values, ordering, write guards) from
+(load_from_db, get_list, get_count, get_values, ordering, read-only guards) from
 AbstractVirtualDocType. SCHEMA_CONFIG is the single source of truth — the SELECT
-projection, WHERE/ORDER BY column resolution, the alternate-name widening, and the
-linked-id pairing used on save are all derived from it.
+projection, WHERE/ORDER BY column resolution, and the alternate-name widening are all
+derived from it.
 
 See docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md for the full workflow, and
 bullwheel/ascend/schema_config.py for every field config option.

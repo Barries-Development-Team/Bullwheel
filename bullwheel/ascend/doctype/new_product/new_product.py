@@ -452,11 +452,12 @@ def apply_status_action(name: str, action: str):
 	return document.status
 
 
-def export_blocker(new_product_name: str) -> str | None:
+def export_blocker(new_product_name: str, redownload: bool = False) -> str | None:
 	"""Why a New Product cannot go on an import sheet right now, or None when it can. Held back:
-	a record that no longer exists or was cancelled, and an Existing Product entry whose base New
-	Product has not been imported and matched yet — Ascend would create a duplicate product
-	instead of attaching the part number to it."""
+	a record that no longer exists or was cancelled, one Ascend rejected that has not been
+	re-queued, and an Existing Product entry whose base New Product has not been imported and
+	matched yet — Ascend would create a duplicate product instead of attaching the part number to
+	it. With `redownload`, a rejected record is allowed: a repeat of an earlier export includes it."""
 	product = frappe.db.get_value(
 		"New Product", new_product_name, ["status", "entry_type", "base_new_product", "ascend_product"], as_dict=True
 	)
@@ -464,6 +465,8 @@ def export_blocker(new_product_name: str) -> str | None:
 		return f"New Product {new_product_name} no longer exists"
 	if product.status == "Cancelled":
 		return f"New Product {new_product_name} was cancelled"
+	if product.status == "Import Failed" and not redownload:
+		return f"Ascend rejected New Product {new_product_name}. Correct it and choose Re-queue for Export, then export again"
 	if product.entry_type == "Existing Product" and product.base_new_product and not product.ascend_product:
 		base = frappe.db.get_value("New Product", product.base_new_product, ["status", "ascend_product"], as_dict=True)
 		if not base or not base.ascend_product:

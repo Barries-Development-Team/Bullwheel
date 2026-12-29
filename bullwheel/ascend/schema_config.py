@@ -32,11 +32,12 @@ Field config keys:
 	                sourced from a joined table need to name one.
 	alternate_name  Optional bool. Marks an additional field a record can be
 	                identified by, alongside 'name' (e.g. UPC as well as Store SKU).
-	                Every filter on 'name' widens to an OR across these fields, so
-	                they must be unique in the Ascend database.
+	                Every filter on 'name' widens to an OR across these fields, and
+	                a value may be shared by several records: find_by_identifier ranks the
+	                matches and returns every record tied at the best rank.
 	cache           Optional bool. The value never changes for a given record (an
 	                identity column, a creation timestamp), so it is safe to cache.
-	                Declarative only for now — no caching layer reads it yet.
+	                get_cached_value only accepts fields with this flag.
 	foreign_key     Optional. Makes this a *related* field: `column` lives on a table
 	                holding many rows per record (e.g. VendorProducts.PartNumber, one
 	                row per vendor of a product), and `foreign_key` is the column on

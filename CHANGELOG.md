@@ -2,6 +2,19 @@
 
 All notable changes to Bullwheel are recorded here. Grouped by version.
 
+## [Unreleased]
+
+### Changes
+
+- Lists of Ascend records now support the Between and Timespan filters.
+- Vendors, Vendor Products and Product Categories now show when they were last modified in Ascend, and by whom.
+
+### Bug Fixes
+
+- Export Received Batch now holds back rows whose New Product is Import Failed, instead of putting them on the PO without the matching product row.
+- Test Connection on a SQL Server now shows why the connection failed, instead of raising a server error.
+- An Order Receipt whose vendor is not in Ascend now says so, instead of raising a server error.
+
 ## [1.3.0] - December 28, 2026
 
 ### Changes

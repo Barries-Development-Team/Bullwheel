@@ -14,6 +14,7 @@ from bullwheel.ascend.doctype.order_receipt.order_receipt import (
 	_find_staged_new_product,
 	_order_item_to_po_row,
 	_resolve_ascend_vpn,
+	_resolve_vendor_id,
 	_single_line,
 	_unexportable_reason,
 	add_or_increment_item,
@@ -172,6 +173,18 @@ class UnitTestUnexportableReason(UnitTestCase):
 		record = frappe._dict(status='Cancelled', entry_type='New Product', base_new_product=None, ascend_product=None)
 		self.assertIn('cancelled', self._reason(lambda *args, **kwargs: record))
 
+	def test_import_failed_new_product_is_held_back_until_requeued(self):
+		"""Only Pending products go on the Vendor Products sheet, so exporting this row would put a
+		part number on the PO that Ascend does not have."""
+		record = frappe._dict(status='Import Failed', entry_type='New Product', base_new_product=None, ascend_product=None)
+		self.assertIn('Re-queue', self._reason(lambda *args, **kwargs: record))
+
+	def test_import_failed_new_product_is_included_in_a_redownload(self):
+		record = frappe._dict(status='Import Failed', entry_type='New Product', base_new_product=None, ascend_product=None)
+		with fake_database(lambda *args, **kwargs: record):
+			item = fake_order_item(item_type='New Product', vpn='NP-00001')
+			self.assertIsNone(_unexportable_reason(item, redownload=True))
+
 	def test_existing_product_waits_for_its_unimported_base(self):
 		"""Importing the part number before its base product would make Ascend create a duplicate."""
 		entry = frappe._dict(status='Pending', entry_type='Existing Product', base_new_product='NP-00009', ascend_product=None)
@@ -183,6 +196,17 @@ class UnitTestUnexportableReason(UnitTestCase):
 		entry = frappe._dict(status='Pending', entry_type='Existing Product', base_new_product='NP-00009', ascend_product=None)
 		base = frappe._dict(status='Imported', ascend_product='ABC12345678Z')
 		self.assertIsNone(self._reason(lambda doctype, name, *args, **kwargs: entry if name == 'NP-00001' else base))
+
+
+class UnitTestResolveVendorId(UnitTestCase):
+
+	def test_unknown_vendor_is_named_in_the_error(self):
+		with (
+			patch('frappe.cache.get_value', return_value=None),
+			patch(f'{MODULE}.Vendor.get_values', return_value=None),
+			self.assertRaisesRegex(frappe.ValidationError, 'Acme.*was not found in Ascend'),
+		):
+			_resolve_vendor_id('Acme')
 
 
 class UnitTestScanItem(UnitTestCase):

@@ -10,7 +10,7 @@ SQL Server's standard `INFORMATION_SCHEMA.COLUMNS` view to discover that, so the
 config can be written against verified column names instead of guesses.
 
 This is low-level infrastructure (raw schema queries, not Ascend business
-queries), so it uses MSSQLDatabase directly rather than AscendDatabase.
+queries), so it uses MSSQLDatabase directly rather than a virtual DocType.
 
 Run it via the CLI — see bullwheel/commands.py:
 
@@ -84,8 +84,8 @@ def suggest_schema_config(schema, table_name, primary_key_column=None):
 	if the primary key should also appear on the form.
 
 	Columns whose value cannot change for a given record are suggested as 'cache' for the
-	developer to confirm — nothing reads that flag yet, but it is easier to review here than
-	to add later.
+	developer to confirm: get_cached_value serves these fields from Redis, so a flagged column
+	that does change would be read out of date.
 	"""
 	config = {}
 
@@ -129,8 +129,8 @@ def introspect_join_schemas(server_document, join_config):
 	tables, in the same shape as `introspect_table_schema`.
 
 	Pass the result as `additional_discovered_columns` to `validate_schema_config`
-	to enable column-existence checking for qualified `sql_column` references
-	(e.g. `"Categories.Topic"`).
+	to enable column-existence checking for fields whose `table` is a joined
+	table (e.g. `{'table': 'cat', 'column': 'Topic'}`).
 	"""
 	merged = {}
 	for join_entry in (join_config or []):
@@ -140,8 +140,8 @@ def introspect_join_schemas(server_document, join_config):
 
 
 """Ascend columns that must map to specific Frappe standard fieldnames rather
-than their generic snake_case conversion, so edits to the Virtual DocType
-resolve correctly."""
+than their generic snake_case conversion, so the desk shows when a record was last
+modified and by whom."""
 COLUMN_TO_FIELDNAME_OVERRIDES = {
 	"datemodified": "modified",
 	"modifierid": "modified_by",

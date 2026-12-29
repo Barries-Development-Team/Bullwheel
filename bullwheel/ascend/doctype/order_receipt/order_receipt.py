@@ -535,13 +535,13 @@ def _order_item_to_po_row(item):
 	}
 
 
-def _unexportable_reason(item):
+def _unexportable_reason(item, redownload=False):
 	"""Why an order item cannot go on this export, or None when it can (see
 	new_product.export_blocker). Vendor Product lines are always exportable."""
 
 	if item.item_type != "New Product":
 		return None
-	return export_blocker(item.vpn)
+	return export_blocker(item.vpn, redownload=redownload)
 
 
 def _build_export_files(doc, items, statuses=("Pending",)):
@@ -614,7 +614,7 @@ def export_received_batch(docname, redownload=0):
 	candidates = [item for item in doc.order_items if redownload or not item.received]
 	exportable, held_back = [], []
 	for item in candidates:
-		reason = _unexportable_reason(item)
+		reason = _unexportable_reason(item, redownload=bool(redownload))
 		if reason:
 			held_back.append(f"{item.vpn}: {reason}")
 		else:

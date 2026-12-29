@@ -185,7 +185,7 @@ Each of these methods opens its own connection, so make one bulk call rather tha
 | `get_bulk_values(names, fields)` | A few fields of many records, by `name` only. Returns `{name: values}`, without the ones not found | Live |
 | `find_by_identifier(identifier, fields=None)` | Every record tied for best match | Live |
 | `get_bulk_short_cached_values(names, fields)` | Values to display on many rows | Up to 5 minutes old |
-| `get_cached_value(name, field)` | One `cache` field of a record known to exist, such as a vendor's ID | Cached 5 minutes |
+| `get_cached_value(name, field)` | One `cache` field of a record, such as a vendor's ID. `None` if there is no such record | Cached 5 minutes |
 | `frappe.get_doc(doctype, name)` | The whole record | Live |
 | `frappe.db.get_value(doctype, name, …)` | Link titles and generic code. Works through a [patch](MONKEY_PATCH.md) | Up to 1 hour old |
 
@@ -245,8 +245,8 @@ Location Inventory replaces that check. `LocationInventory.get_invalid_links` re
 
 Map Ascend's modified date to `modified`, as Ascend Product does, so Frappe's default sort works.
 
-Filters support `=`, `!=`, `<`, `<=`, `>`, `>=`, `like`, `not like`, `in`, `not in` and `is` (set or not
-set). Anything else is an error.
+Filters support `=`, `!=`, `<`, `<=`, `>`, `>=`, `like`, `not like`, `in`, `not in`, `is` (set or not
+set), `between` and `timespan`. Anything else is an error. An end date with no time includes that whole day.
 
 ## Checks before migrate
 
