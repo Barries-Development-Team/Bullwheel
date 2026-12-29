@@ -1,3 +1,9 @@
+---
+title: Monkey Patches
+parent: Developing
+nav_order: 6
+---
+
 # Monkey Patches
 
 Bullwheel patches a small number of Frappe core behaviors at process startup, rather than

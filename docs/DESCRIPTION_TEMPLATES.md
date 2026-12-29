@@ -1,3 +1,11 @@
+---
+title: Description Templates
+parent: Using Bullwheel
+nav_order: 2
+---
+
+<!-- {% raw %} Stops Jekyll from running the Jinja examples below. -->
+
 # Description Templates (New Product)
 
 **New Product**'s `description` field can be auto-generated from its other fields, driven by a
@@ -121,3 +129,5 @@ field lists over implicit "any field" hooks). If you write a template that reads
 Product field **not already in that list**, live-as-you-type preview won't pick it up —
 add the fieldname to `DESCRIPTION_SOURCE_FIELDS`. This is a convenience only: even without
 it, `validate()` always re-renders `description` correctly on save.
+
+<!-- {% endraw %} -->

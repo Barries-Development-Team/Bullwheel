@@ -2,7 +2,7 @@
 # All Rights Reserved
 # Unauthorized copying or distribution of this file is prohibited.
 
-"""Checks that a site uses the role permissions shipped in git. See documentation/ROLES.md."""
+"""Checks that a site uses the role permissions shipped in git. See docs/ROLES.md."""
 
 import click
 import frappe
@@ -25,6 +25,6 @@ def warn_about_permission_overrides():
 		click.secho(
 			f"Bullwheel role permissions are overridden on this site for: {', '.join(doctypes)}. "
 			"Permission changes shipped with Bullwheel have no effect on them. "
-			"See 'Overrides on a site' in documentation/ROLES.md.",
+			"See 'Overrides on a site' in docs/ROLES.md.",
 			fg="yellow",
 		)

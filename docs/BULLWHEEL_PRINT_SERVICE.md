@@ -1,3 +1,9 @@
+---
+title: Bullwheel Print Service
+parent: Operations
+nav_order: 1
+---
+
 # Bullwheel Print Service — Requirements and Contract
 
 The **Bullwheel Print Service** is a Windows 11 application that runs on a computer with a USB-attached Zebra label printer. It receives ZPL from Bullwheel and sends it to that printer.

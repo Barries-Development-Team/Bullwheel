@@ -1,3 +1,9 @@
+---
+title: Order Receipt Item Caching Plan
+parent: Design Records
+nav_order: 2
+---
+
 # Order Receipt Item description/upc: back to computed fields, backed by a short-TTL cache
 
 **Date:** 2026-07-31

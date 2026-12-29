@@ -2,7 +2,7 @@
 # All Rights Reserved
 # Unauthorized copying or distribution of this file is prohibited.
 
-"""What each warehouse role may do. See documentation/ROLES.md."""
+"""What each warehouse role may do. See docs/ROLES.md."""
 
 import json
 from pathlib import Path
@@ -31,7 +31,7 @@ STAFF = "Warehouse Staff"
 MANAGER = "Warehouse Manager"
 
 # R = read, W = write, C = create, D = delete. (Warehouse Staff, Warehouse Manager)
-# Changing a permission means changing it here, in the DocType's JSON and in documentation/ROLES.md.
+# Changing a permission means changing it here, in the DocType's JSON and in docs/ROLES.md.
 ROLE_PERMISSIONS = {
 	"Warehouse Location": ("RWC", "RWCD"),
 	"Label Printer": ("R", "RWCD"),

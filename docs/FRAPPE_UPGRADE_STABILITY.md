@@ -1,3 +1,9 @@
+---
+title: Frappe Upgrade Stability
+parent: Operations
+nav_order: 2
+---
+
 # Frappe Upgrade Stability
 
 *Last updated: December 29, 2026*

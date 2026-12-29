@@ -1,3 +1,9 @@
+---
+title: Virtual DocTypes
+parent: Developing
+nav_order: 1
+---
+
 # Adding a New Ascend Virtual DocType
 
 This guide walks through creating a new read-only virtual DocType backed by an

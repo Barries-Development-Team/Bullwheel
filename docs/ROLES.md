@@ -1,8 +1,14 @@
+---
+title: Roles and Permissions
+parent: Using Bullwheel
+nav_order: 4
+---
+
 # Roles and permissions
 
 Bullwheel has two roles, **Warehouse Staff** and **Warehouse Manager**. Give each warehouse user one of
 them. System Manager can do everything and is not needed for warehouse work. The reasons behind this
-design are in [`ROLE_OVERHAUL_PLAN.md`](ROLE_OVERHAUL_PLAN.md).
+design are in [`ROLE_OVERHAUL_PLAN.md`](https://github.com/Barries-Development-Team/Bullwheel/blob/main/docs/ROLE_OVERHAUL_PLAN.md).
 
 ## What each role may do
 

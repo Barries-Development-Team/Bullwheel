@@ -1,3 +1,9 @@
+---
+title: Virtual Fields
+parent: Developing
+nav_order: 2
+---
+
 # DocType Virtual Field Implementation
 
 Virtual Fields are fields that are not stored on the DocType's database datable, and are instead computed when the document is loaded.

@@ -1,3 +1,9 @@
+---
+title: MSSQLDatabase
+parent: Developing
+nav_order: 3
+---
+
 # MSSQLDatabase
 
 A SQL Server database handler for connecting to external SQL Server instances from within a Frappe app. Since the Frappe framework does not naitively support Microsoft SQL Server, this functionality is required for the application to communicate with the Ascend server. Mirrors the interface style of `frappe.db` without inheriting its MariaDB-coupled implementation.

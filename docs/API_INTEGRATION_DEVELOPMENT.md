@@ -1,3 +1,9 @@
+---
+title: API Integrations
+parent: Developing
+nav_order: 5
+---
+
 # Third-Party API Integration Development
 
 `bullwheel/api_integrations/` holds a provider-agnostic REST client. Subclass `BaseAPIClient`, implement authentication, and add one method per endpoint.

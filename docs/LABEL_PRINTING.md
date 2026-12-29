@@ -1,3 +1,11 @@
+---
+title: Label Printing
+parent: Using Bullwheel
+nav_order: 3
+---
+
+<!-- {% raw %} Stops Jekyll from running the Jinja examples below. -->
+
 # Label Printing (Zebra / ZPL)
 
 The **Label Printing** module prints to Zebra printers using **raw ZPL over a TCP socket** — no driver, spooler, or CUPS on the Bullwheel side. There is **no extra dependency**: the transport is Python's stdlib `socket`. Zebra printers listen on port **9100** and execute whatever ZPL bytes arrive.
@@ -199,3 +207,5 @@ frappe.listview_settings['Ascend Product'] = {
 - **Geometry comes from the printer's `dpi`, computed in the template.** ZPL positions are in dots and ZPL cannot do arithmetic, so templates derive dot dimensions in Jinja from `printer.dpi` and `label.width`/`label.height` (e.g. `{%- set W = (label.width * printer.dpi) | int -%}`).
 - **Centering:** `^FB<label_width>,1,0,C` at `^FO0,y` centers **text** fields — but **not** barcodes. `^FB` never moves a barcode's bars; they always start at the `^FO` origin. Center a barcode manually: estimate its width (Code 128 ≈ `(11 * chars + 35) * module_width` dots) and set `^FO<(label_width - barcode_width) / 2>,y`.
 - The print dialog always asks for a printer, pre-filled with the user's last one for that slot. There is no site-wide default printer.
+
+<!-- {% endraw %} -->

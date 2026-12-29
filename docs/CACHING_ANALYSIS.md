@@ -1,3 +1,9 @@
+---
+title: Caching Analysis
+parent: Design Records
+nav_order: 1
+---
+
 # Caching Analysis — Virtual DocType Framework & Order Receipt
 
 > **Update (2026-10):** Bullwheel no longer writes to Ascend. `db_insert`/`db_update` now only refuse, and

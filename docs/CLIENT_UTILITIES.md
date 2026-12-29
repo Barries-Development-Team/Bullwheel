@@ -1,3 +1,9 @@
+---
+title: Client Utilities
+parent: Developing
+nav_order: 4
+---
+
 # Client Utilities Bundle
 
 `public/js/utils/utilities.bundle.js` is loaded site-wide via `app_include_js`, so every utility it imports is available on the global `bullwheel` namespace from any page, DocType script, or list view — with no explicit import needed. Each utility file registers itself under its own sub-namespace (`bullwheel.printing`, `bullwheel.warehouse`, …) rather than exporting anything, since DocType/Page scripts have no module system to import from.

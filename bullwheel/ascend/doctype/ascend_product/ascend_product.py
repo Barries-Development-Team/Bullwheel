@@ -10,7 +10,7 @@ AbstractVirtualDocType. SCHEMA_CONFIG is the single source of truth — the SELE
 projection, WHERE/ORDER BY column resolution, the alternate-name widening, and the
 linked-id pairing used on save are all derived from it.
 
-See documentation/VIRTUAL_DOCTYPE_DEVELOPMENT.md for the full workflow, and
+See docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md for the full workflow, and
 bullwheel/ascend/schema_config.py for every field config option.
 """
 

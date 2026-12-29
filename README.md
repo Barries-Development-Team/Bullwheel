@@ -9,9 +9,9 @@ Warehouse and operations management software for [Barrie's Ski and Sports](https
 - **Location Tracking** — bin-level inventory locations with a group/leaf hierarchy (`Warehouse Location`, `Location Inventory`)
 - **Ski-Binding Pair Tracking** — linked ski/binding combinations sold as a set
 - **Extended Product Pricing** — swap and online pricing tracked per product (`Product Price`)
-- **Receiving** — single-pass order receipt builder with barcode scanning, new vendor/product staging, and count verification (see [`documentation/RECEIVING_FLOW.md`](documentation/RECEIVING_FLOW.md))
-- **Tagging / Label Printing** — Zebra ZPL label printing (swap tags, Ascend tags, warehouse bay labels) over raw TCP, network or USB (see [`documentation/LABEL_PRINTING.md`](documentation/LABEL_PRINTING.md))
-- **Description Templates** — Jinja-driven auto-generated product descriptions (see [`documentation/DESCRIPTION_TEMPLATES.md`](documentation/DESCRIPTION_TEMPLATES.md))
+- **Receiving** — single-pass order receipt builder with barcode scanning, new vendor/product staging, and count verification (see [`docs/RECEIVING_FLOW.md`](docs/RECEIVING_FLOW.md))
+- **Tagging / Label Printing** — Zebra ZPL label printing (swap tags, Ascend tags, warehouse bay labels) over raw TCP, network or USB (see [`docs/LABEL_PRINTING.md`](docs/LABEL_PRINTING.md))
+- **Description Templates** — Jinja-driven auto-generated product descriptions (see [`docs/DESCRIPTION_TEMPLATES.md`](docs/DESCRIPTION_TEMPLATES.md))
 - **Easy Feature Additions** — isolated branch workflow with heavy backend testing
 
 ## Architecture
@@ -26,11 +26,11 @@ Bullwheel is a standard Frappe app (MariaDB-backed) that additionally bridges li
 | `label_printing` | `Label Printer`, `Zebra Printer Label`, `Zebra Printer Label Target` |
 | `bullwheel_core` | `Bullwheel Settings` |
 
-**`MSSQLDatabase`** (`bullwheel/database/SQLServer.py`) is the connection and query execution primitive for Ascend's SQL Server, used via `pymssql`. It mirrors `frappe.db`'s context-manager style without inheriting its MariaDB-coupled implementation. See [`documentation/MSSQLDatabase.md`](documentation/MSSQLDatabase.md).
+**`MSSQLDatabase`** (`bullwheel/database/SQLServer.py`) is the connection and query execution primitive for Ascend's SQL Server, used via `pymssql`. It mirrors `frappe.db`'s context-manager style without inheriting its MariaDB-coupled implementation. See [`docs/MSSQLDatabase.md`](docs/MSSQLDatabase.md).
 
-**Virtual DocTypes** (e.g. `Ascend Product`) surface Ascend SQL Server tables — such as the ~200,000-SKU `Products` table — as native Frappe DocTypes, with Link-field autocomplete, `fetch_from`, and title resolution, without replicating any data into MariaDB. A shared framework (`AbstractVirtualDocType` in `bullwheel/ascend/virtual_doctype_base.py`) derives query logic from a single `SCHEMA_CONFIG` dict per controller. See [`documentation/VIRTUAL_DOCTYPE_DEVELOPMENT.md`](documentation/VIRTUAL_DOCTYPE_DEVELOPMENT.md) for the full guide, and [`documentation/MONKEY_PATCH.md`](documentation/MONKEY_PATCH.md) for the patch that makes "Show Title in Link Fields" work against virtual DocTypes.
+**Virtual DocTypes** (e.g. `Ascend Product`) surface Ascend SQL Server tables — such as the ~200,000-SKU `Products` table — as native Frappe DocTypes, with Link-field autocomplete, `fetch_from`, and title resolution, without replicating any data into MariaDB. A shared framework (`AbstractVirtualDocType` in `bullwheel/ascend/virtual_doctype_base.py`) derives query logic from a single `SCHEMA_CONFIG` dict per controller. See [`docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md`](docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md) for the full guide, and [`docs/MONKEY_PATCH.md`](docs/MONKEY_PATCH.md) for the patch that makes "Show Title in Link Fields" work against virtual DocTypes.
 
-Labels are rendered from data-driven `Zebra Printer Label` records and sent as raw ZPL directly to Zebra printers over TCP (no OS driver or spooler); see [`documentation/LABEL_PRINTING.md`](documentation/LABEL_PRINTING.md) and [`documentation/CLIENT_UTILITIES.md`](documentation/CLIENT_UTILITIES.md).
+Labels are rendered from data-driven `Zebra Printer Label` records and sent as raw ZPL directly to Zebra printers over TCP (no OS driver or spooler); see [`docs/LABEL_PRINTING.md`](docs/LABEL_PRINTING.md) and [`docs/CLIENT_UTILITIES.md`](docs/CLIENT_UTILITIES.md).
 
 ## Requirements
 
@@ -109,22 +109,24 @@ Bullwheel authenticates to Ascend's SQL Server with a dedicated login rather tha
 2. Under **Databases > Ascend > Security > Users**, create a user named `bullwheel` (User Type: "SQL user with login", login name `bullwheel`).
 3. Grant `bullwheel` `SELECT` permission on the Ascend database (e.g. the `db_datareader` role). Bullwheel only **reads** Ascend: it never inserts or updates products or vendor products, because Ascend runs validation on those that Bullwheel cannot replicate. If an earlier install granted `INSERT`/`UPDATE` on `dbo.Products` or `dbo.VendorProducts`, revoke them (after upgrading Bullwheel — upgrading first matters, older versions need them).
 
-Store the resulting credentials in a `SQL Server` document in Bullwheel (`bullwheel/database/doctype/sql_server/`) — see [`documentation/MSSQLDatabase.md`](documentation/MSSQLDatabase.md).
+Store the resulting credentials in a `SQL Server` document in Bullwheel (`bullwheel/database/doctype/sql_server/`) — see [`docs/MSSQLDatabase.md`](docs/MSSQLDatabase.md).
 
 ## Development
 
-See [`CLAUDE.md`](CLAUDE.md) for the full development context, coding conventions, and architectural notes for this app, and the [`documentation/`](documentation) directory for feature-level guides:
+See [`CLAUDE.md`](CLAUDE.md) for the full development context, coding conventions, and architectural notes for this app, and the [`docs/`](docs) directory for feature-level guides:
 
 | Doc | Covers |
 |---|---|
-| [`ROLES.md`](documentation/ROLES.md) | What each role may do, and how to change it |
-| [`MSSQLDatabase.md`](documentation/MSSQLDatabase.md) | The SQL Server connection/query handler |
-| [`VIRTUAL_DOCTYPE_DEVELOPMENT.md`](documentation/VIRTUAL_DOCTYPE_DEVELOPMENT.md) | Building a new virtual DocType over an Ascend table |
-| [`MONKEY_PATCH.md`](documentation/MONKEY_PATCH.md) | The virtual-DocType link-title patch |
-| [`RECEIVING_FLOW.md`](documentation/RECEIVING_FLOW.md) | The Order Receipt / vendor product scanning workflow |
-| [`LABEL_PRINTING.md`](documentation/LABEL_PRINTING.md) / [`LABEL_PRINTING_REQUIREMENTS.md`](documentation/LABEL_PRINTING_REQUIREMENTS.md) | Zebra ZPL label printing |
-| [`DESCRIPTION_TEMPLATES.md`](documentation/DESCRIPTION_TEMPLATES.md) | Jinja-based product description generation |
-| [`CLIENT_UTILITIES.md`](documentation/CLIENT_UTILITIES.md) | Shared client-side JS bundle (`bullwheel.*` namespaces) |
+| [`ROLES.md`](docs/ROLES.md) | What each role may do, and how to change it |
+| [`MSSQLDatabase.md`](docs/MSSQLDatabase.md) | The SQL Server connection/query handler |
+| [`VIRTUAL_DOCTYPE_DEVELOPMENT.md`](docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md) | Building a new virtual DocType over an Ascend table |
+| [`MONKEY_PATCH.md`](docs/MONKEY_PATCH.md) | The virtual-DocType link-title patch |
+| [`RECEIVING_FLOW.md`](docs/RECEIVING_FLOW.md) | The Order Receipt / vendor product scanning workflow |
+| [`LABEL_PRINTING.md`](docs/LABEL_PRINTING.md) / [`LABEL_PRINTING_REQUIREMENTS.md`](docs/LABEL_PRINTING_REQUIREMENTS.md) | Zebra ZPL label printing |
+| [`DESCRIPTION_TEMPLATES.md`](docs/DESCRIPTION_TEMPLATES.md) | Jinja-based product description generation |
+| [`CLIENT_UTILITIES.md`](docs/CLIENT_UTILITIES.md) | Shared client-side JS bundle (`bullwheel.*` namespaces) |
+
+GitHub Pages publishes `docs/` as a public website, so keep credentials and other sensitive details out of it. The Markdown files are the only source; see [`docs/_config.yml`](docs/_config.yml) for how to add or exclude a page.
 
 A couple of Desk-level settings are expected in development and production sites:
 

@@ -205,7 +205,7 @@ This pattern significantly reduces latency for high-frequency operations.
 
 ## Roles and Permissions
 
-Two roles, Warehouse Staff and Warehouse Manager. Guide: `documentation/ROLES.md`. When changing code:
+Two roles, Warehouse Staff and Warehouse Manager. Guide: `docs/ROLES.md`. When changing code:
 
 - Permissions live in each DocType's JSON, never in fixtures or `Custom DocPerm`. A new DocType or a changed permission also needs `ROLE_PERMISSIONS` in `bullwheel/test_role_permissions.py` and the table in `ROLES.md` updated. Roles do not inherit, so Manager needs a row everywhere Staff has one.
 - Every `@frappe.whitelist()` method checks permissions before doing any work (and before `frappe.enqueue`), and is listed in `bullwheel/test_endpoint_permissions.py`.
@@ -271,13 +271,13 @@ Ascend validates products and vendor products on creation in ways Bullwheel cann
 - `ascend/new_product_reconciliation.py` matches imported products (Ascend Vendor Product named `<VPN> (<vendor>)`) every 15 minutes and from *Check Ascend* buttons: it links `ascend_product`, creates Product Price / Ski with Bindings, and repoints Location Inventory and Swap Tag Batch Item rows.
 - Anything that stores a product reference stores `(product_type, product)`: **Order Receipt Item** (`item_type`/`vpn`), **Location Inventory** and **Swap Tag Batch Item** (`product_type`/`product`). Scan-driven screens use `ascend/product_lookup.py:resolve_scanned_product`; swap prices go through `product_price.get_swap_prices/set_swap_prices` (a pending New Product keeps its own `swap_price`; an Ascend Product uses Product Price).
 - Label resolution: `NewProduct.LABEL_RESOLUTION_OPTIONAL` — prints itself until `ascend_product` is set, then prints the live Ascend Product (`label_printing/resolution.py`).
-- Export: Order Receipt's *Export Received Batch* (PO + Vendor Products sheets, zipped) and per-vendor *Bulk Product Import*. The Vendor Products template has no Vendor column, so a sheet is one vendor's products. Details: `documentation/RECEIVING_FLOW.md`.
+- Export: Order Receipt's *Export Received Batch* (PO + Vendor Products sheets, zipped) and per-vendor *Bulk Product Import*. The Vendor Products template has no Vendor column, so a sheet is one vendor's products. Details: `docs/RECEIVING_FLOW.md`.
 
 ## Virtual DocType Framework
 
 A reusable framework for building read-only virtual DocTypes over Ascend SQL Server tables. **Bullwheel never writes to Ascend** (see *New Product lifecycle* below): `db_insert`/`db_update`/`delete` raise, the SQL login needs `SELECT` only, and the former write machinery (`ALLOW_WRITE`, `INSERT_DEFAULTS`, `linked_id`, Ascend edit attribution) was deleted — recover it from git history if ever needed. It eliminates the per-controller boilerplate (`get_list`/`get_count`/`load_from_db`, hand-written `FIELD_TO_COLUMN`/`SELECT_CLAUSE`/`SEARCH_COLUMNS`, separate search hooks, and the recurring sorting bug). A new DocType needs only a `SCHEMA_CONFIG` dict and a three-attribute controller.
 
-**Step-by-step guide:** `documentation/VIRTUAL_DOCTYPE_DEVELOPMENT.md`
+**Step-by-step guide:** `docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md`
 
 **Files:**
 
@@ -308,7 +308,7 @@ Per-field data is read through accessors — `_column_for(field)` (the one resol
 
 **GUID primary keys:** SQL Server `uniqueidentifier` columns come back from pymssql as `uuid.UUID` objects. The base class runs every record through `to_document_dict`, stringifying UUIDs so `name`, Link values, and filters work. Without this, a UUID-keyed virtual DocType raises `Unsupported filters type: UUID`.
 
-**"Show Title in Link Fields" is supported on virtual DocTypes.** It used to crash: Frappe resolves link titles via `frappe.db.get_value`/`get_values`, which query a non-existent `tab<DocType>` table. Bullwheel now patches `Database.get_value`/`get_values` (`bullwheel/monkey_patches/virtual_link_title.py`, applied once from `bullwheel/__init__.py`) so that name-based lookups on a virtual DocType resolve through the controller's `load_from_db` instead of the database. One choke point covers every path (form load, the `get_link_title` endpoint, version diff, print). Enable `show_title_field_in_link` + `title_field` normally. See `VIRTUAL_DOCTYPE_DEVELOPMENT.md` § Gotchas, and `documentation/MONKEY_PATCH.md` for a full walkthrough of the patch.
+**"Show Title in Link Fields" is supported on virtual DocTypes.** It used to crash: Frappe resolves link titles via `frappe.db.get_value`/`get_values`, which query a non-existent `tab<DocType>` table. Bullwheel now patches `Database.get_value`/`get_values` (`bullwheel/monkey_patches/virtual_link_title.py`, applied once from `bullwheel/__init__.py`) so that name-based lookups on a virtual DocType resolve through the controller's `load_from_db` instead of the database. One choke point covers every path (form load, the `get_link_title` endpoint, version diff, print). Enable `show_title_field_in_link` + `title_field` normally. See `VIRTUAL_DOCTYPE_DEVELOPMENT.md` § Gotchas, and `docs/MONKEY_PATCH.md` for a full walkthrough of the patch.
 
 **Sorting fix:** `AbstractVirtualDocType.get_list` parses Frappe's `order_by` (backtick-aware, so DocType names with spaces like `` `tabAscend Product` `` work), resolves the fieldname via `_column_for()`, and orders by the field's `SELECT` alias. An unmapped field (e.g. the default `creation`) falls back to `(SELECT NULL)`, which sorts harmlessly.
 

@@ -1,3 +1,9 @@
+---
+title: Label Printing Requirements
+parent: Design Records
+nav_order: 3
+---
+
 ## Label Printing Design Requirements
 
 My goal is to create an easy to use framework to add "Print Label" buttons to a variety of views and forms. Ideally, there should be no back-and-forth between client and server during this process. In other words, when a print button is pressed, the client provides the server with all the helpful information it can, and the rest is handled by the server. 

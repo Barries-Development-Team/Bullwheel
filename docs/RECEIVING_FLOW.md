@@ -1,3 +1,9 @@
+---
+title: Receiving Flow
+parent: Using Bullwheel
+nav_order: 1
+---
+
 # Receiving Flow
 
 ## Receiving Workflow
