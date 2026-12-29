@@ -6,31 +6,40 @@ Warehouse and operations management software for [Barrie's Ski and Sports](https
 
 ## Features
 
-- **Location Tracking** — bin-level inventory locations with a group/leaf hierarchy (`Warehouse Location`, `Location Inventory`)
-- **Ski-Binding Pair Tracking** — linked ski/binding combinations sold as a set
-- **Extended Product Pricing** — swap and online pricing tracked per product (`Product Price`)
-- **Receiving** — single-pass order receipt builder with barcode scanning, new vendor/product staging, and count verification (see [`docs/RECEIVING_FLOW.md`](docs/RECEIVING_FLOW.md))
-- **Tagging / Label Printing** — Zebra ZPL label printing (swap tags, Ascend tags, warehouse bay labels) over raw TCP, network or USB (see [`docs/LABEL_PRINTING.md`](docs/LABEL_PRINTING.md))
-- **Description Templates** — Jinja-driven auto-generated product descriptions (see [`docs/DESCRIPTION_TEMPLATES.md`](docs/DESCRIPTION_TEMPLATES.md))
-- **Easy Feature Additions** — isolated branch workflow with heavy backend testing
+- **Receiving**: scan a shipment into an order, stage products Ascend doesn't have, and export import sheets for Ascend
+- **Warehouse locations**: track which shelf or bin each product is in
+- **Label printing**: swap, Ascend, online, charger, BSS and location labels on Zebra printers
+- **Pricing**: swap and online prices per product, worked out from pricing rules
+- **Ski and binding pairs**: skis and bindings sold as a set
+- **Description templates**: product descriptions generated from a product's fields
+
+## Documentation
+
+All documentation is in [`docs/`](docs), and GitHub Pages can publish that folder as a website.
+
+| For | Start at |
+|---|---|
+| Store and warehouse staff | [User Guides](docs/user-guides.md) |
+| Developers | [Developing](docs/developing.md), and [`CLAUDE.md`](CLAUDE.md) for coding conventions |
+| Whoever runs production | [Operations](docs/operations.md) |
+
+The website is public, so keep credentials and other sensitive details out of it. The Markdown files are the only source; see [`docs/_config.yml`](docs/_config.yml) for how to add a page.
 
 ## Architecture
 
-Bullwheel is a standard Frappe app (MariaDB-backed) that additionally bridges live data out of Ascend's SQL Server database:
+Bullwheel stores its own records in MariaDB, like any Frappe app. It also reads live data from Ascend's SQL Server, and **never writes to it**.
 
-| Module | Doctypes |
+| Module | DocTypes |
 |---|---|
-| `database` | `SQL Server` — stores credentials for an Ascend SQL Server connection |
-| `ascend` | `Ascend Product` (virtual), `Vendor`, `Vendor Product`, `New Product`, `Product Category`, `Product Price`, `Description Template`, `Order Receipt`, `Order Receipt Item`, `Bulk Product Import`, `Ski With Bindings` |
+| `ascend` | Virtual, read live from Ascend: `Ascend Product`, `Ascend User`, `Product Category`, `Vendor`, `Vendor Product`<br>Stored in Bullwheel: `New Product`, `Order Receipt`, `Bulk Product Import`, `Product Price`, `Product Pricing Rule`, `Description Template`, `Ski with Bindings` |
 | `warehouse` | `Warehouse Location`, `Location Inventory` |
-| `label_printing` | `Label Printer`, `Zebra Printer Label`, `Zebra Printer Label Target` |
+| `label_printing` | `Label Printer`, `Zebra Printer Label`, `Swap Tag Batch` |
+| `database` | `SQL Server`: a connection to an Ascend database |
+| `api_integrations` | `API Integration Settings` |
 | `bullwheel_core` | `Bullwheel Settings` |
 
-**`MSSQLDatabase`** (`bullwheel/database/SQLServer.py`) is the connection and query execution primitive for Ascend's SQL Server, used via `pymssql`. It mirrors `frappe.db`'s context-manager style without inheriting its MariaDB-coupled implementation. See [`docs/MSSQLDatabase.md`](docs/MSSQLDatabase.md).
-
-**Virtual DocTypes** (e.g. `Ascend Product`) surface Ascend SQL Server tables — such as the ~200,000-SKU `Products` table — as native Frappe DocTypes, with Link-field autocomplete, `fetch_from`, and title resolution, without replicating any data into MariaDB. A shared framework (`AbstractVirtualDocType` in `bullwheel/ascend/virtual_doctype_base.py`) derives query logic from a single `SCHEMA_CONFIG` dict per controller. See [`docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md`](docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md) for the full guide, and [`docs/MONKEY_PATCH.md`](docs/MONKEY_PATCH.md) for the patch that makes "Show Title in Link Fields" work against virtual DocTypes.
-
-Labels are rendered from data-driven `Zebra Printer Label` records and sent as raw ZPL directly to Zebra printers over TCP (no OS driver or spooler); see [`docs/LABEL_PRINTING.md`](docs/LABEL_PRINTING.md) and [`docs/CLIENT_UTILITIES.md`](docs/CLIENT_UTILITIES.md).
+- **[Virtual DocTypes](docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md)** show Ascend's tables, such as its roughly 200,000 products, as ordinary Frappe records without copying them.
+- **[Labels](docs/LABEL_PRINTING.md)** are templates stored as records. Bullwheel sends them to a Zebra printer over the network, or through the [USB print service](docs/BULLWHEEL_PRINT_SERVICE.md).
 
 ## Requirements
 
@@ -38,7 +47,6 @@ Labels are rendered from data-driven `Zebra Printer Label` records and sent as r
 - Python 3.14+
 - MariaDB and Redis (managed by Frappe Docker's compose stack)
 - Network access to one or more Microsoft SQL Server instances running Ascend RMS
-- `pymssql` (bundles FreeTDS — no OS-level ODBC driver needed inside the container)
 
 ## Installation
 
@@ -50,44 +58,13 @@ bench get-app $URL_OF_THIS_REPO --branch main
 bench --site $SITE_NAME install-app bullwheel
 ```
 
-`pymssql` must also be installed into the bench's Python environment (it is listed in this app's dependencies, so it survives container rebuilds, but a fresh environment may need it installed manually):
-
-```bash
-cd /workspace/frappe-bench
-./env/bin/pip install pymssql
-```
+`pymssql`, the SQL Server driver, is installed with the app. It needs no separate ODBC driver.
 
 ### Production deployment (Frappe Docker)
 
-All build and compose commands below are run from within a [Frappe Docker](https://github.com/frappe/frappe_docker) checkout that has this app added to `apps.json`.
+Production images are built from our [frappe_docker fork](https://github.com/Barries-Development-Team/frappe_docker), with a pinned Frappe release. Its [`bullwheel-build/README.md`](https://github.com/Barries-Development-Team/frappe_docker/blob/main/bullwheel-build/README.md) covers building, deploying and rolling back. To change the Frappe release, see [Frappe Upgrades](docs/FRAPPE_UPGRADE_STABILITY.md).
 
-**Build the image:**
-
-```bash
-docker build \
-  --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
-  --build-arg=FRAPPE_BRANCH=version-16 \
-  --build-arg=CACHE_BUST="$(date +%s)" \
-  --secret=id=apps_json,src=./gitops/apps.json \
-  --tag=lukecart/bullwheel:latest \
-  --file=images/layered/Containerfile .
-```
-
-**Render and start the compose stack:**
-
-```bash
-docker compose --project-name bullwheel \
-  --env-file ./gitops/bullwheel.env \
-  -f compose.yaml \
-  -f overrides/compose.mariadb.yaml \
-  -f overrides/compose.redis.yaml \
-  -f overrides/compose.nginxproxy.yaml \
-  -f overrides/compose.nginxproxy-ssl.yaml config > ./gitops/bullwheel.yaml
-
-docker compose --project-name bullwheel -f bullwheel.yaml up -d
-```
-
-**Set up the site** (exec into the `bullwheel-backend` container as `root`):
+**Set up a new site** (exec into the `bullwheel-backend` container as `root`):
 
 ```bash
 bench new-site --mariadb-user-host-login-scope=% \
@@ -112,21 +89,6 @@ Bullwheel authenticates to Ascend's SQL Server with a dedicated login rather tha
 Store the resulting credentials in a `SQL Server` document in Bullwheel (`bullwheel/database/doctype/sql_server/`) — see [`docs/MSSQLDatabase.md`](docs/MSSQLDatabase.md).
 
 ## Development
-
-See [`CLAUDE.md`](CLAUDE.md) for the full development context, coding conventions, and architectural notes for this app, and the [`docs/`](docs) directory for feature-level guides:
-
-| Doc | Covers |
-|---|---|
-| [`ROLES.md`](docs/ROLES.md) | What each role may do, and how to change it |
-| [`MSSQLDatabase.md`](docs/MSSQLDatabase.md) | The SQL Server connection/query handler |
-| [`VIRTUAL_DOCTYPE_DEVELOPMENT.md`](docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md) | Building a new virtual DocType over an Ascend table |
-| [`MONKEY_PATCH.md`](docs/MONKEY_PATCH.md) | The virtual-DocType link-title patch |
-| [`RECEIVING_FLOW.md`](docs/RECEIVING_FLOW.md) | The Order Receipt / vendor product scanning workflow |
-| [`LABEL_PRINTING.md`](docs/LABEL_PRINTING.md) / [`LABEL_PRINTING_REQUIREMENTS.md`](docs/LABEL_PRINTING_REQUIREMENTS.md) | Zebra ZPL label printing |
-| [`DESCRIPTION_TEMPLATES.md`](docs/DESCRIPTION_TEMPLATES.md) | Jinja-based product description generation |
-| [`CLIENT_UTILITIES.md`](docs/CLIENT_UTILITIES.md) | Shared client-side JS bundle (`bullwheel.*` namespaces) |
-
-GitHub Pages publishes `docs/` as a public website, so keep credentials and other sensitive details out of it. The Markdown files are the only source; see [`docs/_config.yml`](docs/_config.yml) for how to add or exclude a page.
 
 A couple of Desk-level settings are expected in development and production sites:
 

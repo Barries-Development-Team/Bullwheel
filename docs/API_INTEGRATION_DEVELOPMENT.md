@@ -1,43 +1,63 @@
 ---
 title: API Integrations
 parent: Developing
-nav_order: 5
+nav_order: 6
 ---
 
-# Third-Party API Integration Development
+# API Integrations
 
-`bullwheel/api_integrations/` holds a provider-agnostic REST client. Subclass `BaseAPIClient`, implement authentication, and add one method per endpoint.
+`bullwheel/api_integrations/` contains a base class for connecting to other companies' REST APIs.
+**No integration is live yet**: `ExampleAPIClient`, and `SidelineAPIClient` in `bullwheel/sideline_swap/`,
+are placeholders without authentication.
 
-## Layout
+## Adding an integration
 
-| File | Purpose |
+1. Copy `api_integrations/example_client.py` and rename the class.
+2. Return the login headers from `get_authentication_headers()`.
+3. Add a method for each endpoint.
+4. Return the new class from `APIIntegrationSettings.get_client()`.
+
+```python
+class AcmeAPIClient(BaseAPIClient):
+	def get_authentication_headers(self):
+		api_key = frappe.get_single("API Integration Settings").get_password("api_key")
+		return {"Authorization": f"Bearer {api_key}"}
+
+	def list_products(self, page=1):
+		return self.get("/products", params={"page": page})
+
+
+with AcmeAPIClient(base_url="https://api.example.com/v1") as client:
+	products = client.list_products()
+```
+
+**API Integration Settings** holds the base URL, timeout, an encrypted API key and an *Enabled* switch. For
+OAuth 2, use Frappe's *Connected App* instead of the key.
+
+## What `BaseAPIClient` does
+
+- `get`, `post`, `put`, `patch` and `delete` return the decoded JSON, or `None` for an empty response.
+- Requests time out after 30 seconds by default.
+- When the API answers "too many requests" (429), the client waits and tries again, up to 3 times. It
+  follows the API's `Retry-After` value, up to 60 seconds.
+- Failures are written to Frappe's Error Log and raised as one of the exceptions below.
+- `log_requests=True` records each successful request as an *Integration Request*. This **commits the
+  current transaction**.
+
+| Exception | Raised when |
 |---|---|
-| `api_client.py` | `BaseAPIClient`: timeouts, 429 / `Retry-After` handling, typed errors, error logging |
-| `exceptions.py` | `APIClientError` > `APIConnectionError`, `APIResponseError` > `APIRateLimitError` |
-| `example_client.py` | Sample subclass to copy |
-| `doctype/api_integration_settings/` | Single doctype with base URL, timeout and a placeholder `api_key` Password field |
-| `test_api_client.py` | Unit tests (the HTTP session is mocked) |
+| `APIConnectionError` | The API cannot be reached, or times out |
+| `APIResponseError` | The API returns an error. Has `status_code` and `response_body` |
+| `APIRateLimitError` | It still answers 429 after every retry. A kind of `APIResponseError` |
 
-## Adding a provider
+All inherit from `APIClientError`.
 
-1. Copy `example_client.py` and rename the class.
-2. Implement `get_authentication_headers()`. It is deliberately left unimplemented.
-3. Add endpoint methods that call `self.get/post/put/patch/delete`.
-4. Point `APIIntegrationSettings.get_client()` at the new class (or rename the settings doctype).
+Because of the waits and retries, call slow APIs from a background job (`frappe.enqueue`).
 
-## What Frappe already provides
+## Tests
 
-| Need | Facility | Used here |
-|---|---|---|
-| HTTP session with retries | `frappe.utils.get_request_session()` | Yes |
-| GET/POST helpers | `frappe.integrations.utils.make_request` | No: no timeout, no 429 handling, no auth hook |
-| Request audit log | `Integration Request`, `create_request_log` | Optional (`log_requests=True`); it commits the transaction |
-| Error logging | `frappe.log_error` | Yes |
-| Secrets | Password field and `doc.get_password()` | Settings doctype |
-| OAuth2 | `Connected App`, `Token Cache` | Available for your auth step |
-| Background jobs | `frappe.enqueue`, `scheduler_events` hook | Not wired |
-| Outbound rate limiting | None (`frappe.rate_limiter` is inbound only) | Built into `BaseAPIClient` |
+The tests use a fake HTTP session, and so should yours:
 
-## Testing
-
-`bench --site barriesdev.localhost run-tests --app bullwheel --module bullwheel.api_integrations.test_api_client`
+```bash
+bench --site <site> run-tests --app bullwheel --module bullwheel.api_integrations.test_api_client
+```

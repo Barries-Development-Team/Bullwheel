@@ -3,12 +3,22 @@ title: Home
 nav_order: 1
 ---
 
-# Bullwheel Documentation
+# Bullwheel
 
-Bullwheel is the warehouse and operations software for Barrie's Ski and Sports. It is a Frappe app that
-works alongside the store's Ascend RMS point-of-sale system.
+Bullwheel is the warehouse software for Barrie's Ski and Sports. Staff use it to receive shipments, print
+tags and track where stock is kept. It works alongside Ascend, the store's point-of-sale system.
 
-- [Using Bullwheel](using-bullwheel.md): receiving, label printing, description templates and roles
-- [Developing](developing.md): virtual DocTypes, the Ascend database handler and client utilities
-- [Operations](operations.md): the print service and Frappe upgrades
-- [Design Records](design-records.md): past analyses and plans
+## I work at Barrie's
+
+Start with [Getting Started](guides/getting-started.md), or pick a job:
+
+- [Receive an order](guides/receiving-an-order.md)
+- [Add a new product](guides/new-products.md)
+- [Print labels](guides/printing-labels.md)
+- [Find, check in or check out stock](guides/warehouse-locations.md)
+- [Set up a USB printer on my computer](guides/remote-usb-printing.md)
+
+## I develop or run Bullwheel
+
+- [Developing](developing.md): how Bullwheel is built, and how to extend it
+- [Operations](operations.md): permissions, the print service and Frappe upgrades

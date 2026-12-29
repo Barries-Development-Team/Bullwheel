@@ -1,19 +1,17 @@
 ---
 title: Roles and Permissions
-parent: Using Bullwheel
-nav_order: 4
+parent: Operations
+nav_order: 1
 ---
 
-# Roles and permissions
+# Roles and Permissions
 
-Bullwheel has two roles, **Warehouse Staff** and **Warehouse Manager**. Give each warehouse user one of
-them. System Manager can do everything and is not needed for warehouse work. The reasons behind this
-design are in [`ROLE_OVERHAUL_PLAN.md`](https://github.com/Barries-Development-Team/Bullwheel/blob/main/docs/ROLE_OVERHAUL_PLAN.md).
+Give each warehouse user one of two roles: **Warehouse Staff** or **Warehouse Manager**. System Manager
+can do everything and is not needed for warehouse work.
 
 ## What each role may do
 
-R = read, W = write, C = create, D = delete. Every role that can read can also print and report.
-Managers can export whatever they can read. Staff can export only New Product and Bulk Product Import.
+R = read, W = write, C = create, D = delete.
 
 | DocType | Warehouse Staff | Warehouse Manager |
 |---|---|---|
@@ -30,29 +28,34 @@ Managers can export whatever they can read. Staff can export only New Product an
 | Ascend Product, Vendor, Vendor Product, Product Category | R | R |
 | Zebra Printer Label, Ascend User, Bullwheel Settings, SQL Server, API Integration Settings | – | – |
 
-The `Order Receipt Receiving` workflow adds its own limits: Staff and Managers can mark an order
-arrived, only Managers and System Managers can complete receiving, and only System Managers can change,
-rename or delete a Received order. Both warehouse roles can still export a Received order.
+- Anyone who can read a DocType can also print it and run reports on it.
+- Managers can export whatever they can read. Staff can export only New Product and Bulk Product Import.
+- The Order Receipt workflow adds its own limits. See [Order status](RECEIVING_FLOW.md#order-status).
 
 ## Where permissions live
 
 | What | Where |
 |---|---|
 | Role names | `bullwheel/fixtures/role.json` |
-| What a role may do | The `permissions` list in each DocType's JSON file. `bench migrate` applies it |
+| What a role may do | The `permissions` list in each DocType's JSON file, applied by `bench migrate` |
 | Workflow limits | `bullwheel/fixtures/workflow.json` |
-| The table the tests compare against | `ROLE_PERMISSIONS` in `bullwheel/test_role_permissions.py` |
+| The table the tests check against | `ROLE_PERMISSIONS` in `bullwheel/test_role_permissions.py` |
 | Which users have a role | The site, not git |
 
-Roles do not inherit in Frappe, so a Manager needs a row everywhere Staff has one.
+Permissions are kept in the DocType JSON rather than in a `Custom DocPerm` fixture so that they are
+reviewed with the DocType, and because one `Custom DocPerm` row makes Frappe ignore the whole JSON list.
 
 ## Changing a permission, or adding a DocType
 
 1. Edit the DocType's permissions in the DocType editor on the dev site, which writes the JSON file.
-   Do not use Role Permissions Manager: it creates an override (see below) and changes nothing in git.
+   Do not use Role Permissions Manager: it creates an [override](#overrides-on-a-site) and changes
+   nothing in git.
 2. Update `ROLE_PERMISSIONS` in `bullwheel/test_role_permissions.py` and the table above. A new DocType
    needs an entry even when neither role can use it.
 3. Run the tests.
+
+Frappe roles do not inherit, so Warehouse Manager needs a row everywhere Warehouse Staff has one. A
+DocType that either role can use must also be linked from a sidebar or workspace.
 
 ## Adding a whitelisted method
 
@@ -77,14 +80,14 @@ In client scripts, show a button only to users who can use it, with `frm.has_per
 
 Changing a DocType in Role Permissions Manager stores `Custom DocPerm` rows on that site. Frappe then
 ignores **all** permissions in that DocType's JSON file, so later Bullwheel updates have no effect on it.
-The update that brought in these roles deleted every such row once
-(`patches/reset_role_permission_overrides.py`). Overrides made since are kept, and `bench migrate`
-prints a warning naming the affected DocTypes. To see the rows, open the DocType in Role
-Permissions Manager. To drop them and return to the shipped permissions:
+`bench migrate` prints a warning naming the affected DocTypes.
+
+To drop the overrides on a DocType and return to the shipped permissions:
 
 ```bash
 bench --site <site> execute frappe.permissions.reset_perms --args "['Label Printer']"
 ```
 
-The role tests in `test_role_permissions.py` can fail on a site with overrides, because they test the
-permissions actually in effect.
+Version 1.3.0 deleted every existing override once, through `patches/reset_role_permission_overrides.py`.
+The tests in `test_role_permissions.py` check the permissions actually in effect, so they can fail on a
+site with overrides.

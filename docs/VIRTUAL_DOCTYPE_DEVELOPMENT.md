@@ -4,609 +4,264 @@ parent: Developing
 nav_order: 1
 ---
 
-# Adding a New Ascend Virtual DocType
+# Virtual DocTypes
 
-This guide walks through creating a new read-only virtual DocType backed by an
-Ascend RMS SQL Server table, using the Virtual DocType framework. Following it,
-a new DocType needs only a `SCHEMA_CONFIG` dict and a tiny controller — no
-hand-written SQL, filter logic, pagination, or sorting code.
+A virtual DocType shows an Ascend table as a normal Frappe DocType, with lists, forms and Link fields,
+without copying any data. A controller describes the table in one dictionary, `SCHEMA_CONFIG`, and
+inherits everything else from `AbstractVirtualDocType`.
 
-> Reference implementation: `bullwheel/ascend/doctype/ascend_product/ascend_product.py`
+Virtual DocTypes are **read-only**. Bullwheel never writes to Ascend: saving or deleting one raises an
+error, and the SQL Server login needs only `SELECT`. New products go through
+[New Product](RECEIVING_FLOW.md#new-products) instead.
 
----
+| DocType | Ascend table | `name` | Can also be found by |
+|---|---|---|---|
+| Ascend Product | `Products` | Store SKU (`[Store UPC]`) | UPC, vendor part number |
+| Vendor Product | `VendorProducts` | `<part number> (<vendor>)` | |
+| Vendor | `Vendors` | Vendor name | |
+| Product Category | `Categories` | Category name (`Topic`) | |
+| Ascend User | `Users` | `EmployeeId`. Users without one are left out | |
 
-## The Framework at a Glance
+| Code (under `bullwheel/ascend/`) | Role |
+|---|---|
+| `virtual_doctype_base.py` | `AbstractVirtualDocType`: builds and runs every query |
+| `schema_config.py` | The `SCHEMA_CONFIG` options, and how they are checked |
+| `validate_virtual_doctypes.py` | Checks every controller before each migrate |
+| `schema_introspection.py` | Reads column names from SQL Server |
+| `doctype/ascend_product/ascend_product.py` | The fullest example |
 
-```
-bullwheel/ascend/
-├── doctype/
-│   └── example_doc/
-│       └── example_doc.py           Python controller file — inherits Abstract Doctype Controller
-├── virtual_doctype_base.py          AbstractVirtualDocType — inherit this
-├── schema_config.py                 the SCHEMA_CONFIG field config contract + normalization
-├── validate_virtual_doctypes.py     SCHEMA_CONFIG validation (runs automatically on bench migrate)
-└── schema_introspection.py          discover SQL Server columns + suggest a config
-```
+## Adding a virtual DocType
 
-One `SCHEMA_CONFIG` dict on your controller is the single source of truth. Each entry
-is a dict of per-field options, so everything the framework knows about a field lives
-in one place. The base class derives the rest from it: the aliased `SELECT` clause,
-`WHERE`/`ORDER BY` column resolution, which fields can also identify a record, which
-fields are writable, and the linked-id pairing applied on save.
-
----
-
-## Step 1 — Discover the table's columns
-
-Run the introspection CLI against the Ascend database to see the real column
-names and types. Use `--suggest` to also get a starter `SCHEMA_CONFIG`, and
-`--primary-key` to include the required `"name"` entry in the output:
+### 1. Look up the columns
 
 ```bash
-bench --site <your-site> introspect-schema --table Products --suggest --primary-key ID
+bench --site <site> introspect-schema --table Products --suggest --primary-key "Store UPC"
 ```
 
-`--server <SQL Server name>` targets a specific connection; omitted, it uses the
-`default_database` from **Bullwheel Settings**. The output lists every column
-with its SQL type, length, and nullability — write your config against these
-verified names rather than guessing.
+This prints each column's name, type and length. `--suggest` adds a starter `SCHEMA_CONFIG`, and
+`--primary-key` includes its `name` entry. Add `--join-table <Table>` for each table you plan to join.
+The command uses the Default Ascend Database unless you pass `--server <SQL Server record>`.
 
-Without `--primary-key`, the suggested config will be missing the required `"name"`
-entry and the command will print a reminder with an example to add it manually.
-
-## Step 2 — Declare `SCHEMA_CONFIG`
-
-Each entry maps a Frappe fieldname to a dict of field options. A `"name"` entry is
-**required** — it declares the primary key SQL column and is what the framework uses
-to populate Frappe's document identifier:
-
-```python
-SCHEMA_CONFIG = {
-        'name':           {'column': 'Store UPC', 'cache': True},
-        'id':             {'column': 'ID', 'cache': True},
-        'category':       {'table': 'cat', 'column': 'Topic'},
-        'description':    {'column': 'Description'},
-        'price':          {'column': 'Price'},
-        'estimated_cost': {'column': 'EstCost'},
-        'quantity':       {'column': 'Quantity'},
-        'upc':            {'column': 'UPC', 'alternate_name': True},
-        'store_sku':      {'column': 'Store UPC'},
-        'year':           {'column': 'Year'},
-        # ... one entry per field you want to surface
-}
-```
-
-### The field config options
-
-| Key | Required | Default | Purpose |
-|---|---|---|---|
-| `column` | **yes** | — | The bare SQL column name. Unqualified and unquoted — the framework adds the table qualifier and the brackets. |
-| `table` | no | `TABLE_NAME` | The table name or `JOIN_CONFIG` alias the column belongs to. Only joined fields need it. |
-| `alternate_name` | no | `False` | This field can also identify a record, alongside `name`. See *Step 3c*. |
-| `cache` | no | `False` | The value never changes for a given record (an identity column, a creation stamp), so it is safe to cache. Declarative only — no caching layer reads it yet. |
-| `foreign_key` | no | — | Makes this a *related* (one-to-many) field: the column on `table` that points back at the record. Requires an explicit `table` and `references`. See *Step 3e*. |
-| `references` | with `foreign_key` | — | The column on `TABLE_NAME` that `foreign_key` points at (usually `ID`). |
-
-The full contract lives in `bullwheel/ascend/schema_config.py`, which also owns
-normalization — the single place these options are expanded and checked.
-
-**Two things the framework does for you:**
-
-- **Bracket-quoting.** Write `'Store UPC'` and `'Year'`; the framework emits
-  `Products.[Store UPC]` and `Products.[Year]`. Column names with spaces and reserved
-  words stop being something to remember. If you bracket a name anyway, the brackets
-  are stripped before re-quoting, so `'[Store UPC]'` and `'Store UPC'` are identical.
-- **Table qualification.** Omit `table` and the column resolves against `TABLE_NAME`.
-  A DocType with no JOINs never mentions a table at all.
-
-**An unknown key is an error.** `{'colum': 'Description'}` raises on `bench migrate`
-naming the field, rather than silently leaving it unmapped and surfacing much later as
-a confusing "no mapping exists" failure. A bare string value (the older flat
-`'field': 'Table.Column'` format) is rejected the same way, as is a `column` that still
-carries a `Table.` qualifier.
-
-**A field config cannot hold a raw SQL expression** — quoting is unconditional, and
-`[CONCAT(...)]` is not valid SQL. A computed primary key uses `NAME_EXPRESSION`
-(*Step 2b*) instead. An entry may be `None` to declare a field as deliberately unmapped.
-
-**System Fields** There are some field names that Frappe expects that are not generated by default for virtual Doctypes. Not all are needed.
-|Field Name |Relevancy|Purpose
-|-----------|---------|-------
-|creation   |Useful   |The Datetime timestamp of when the document was initially created.
-|modified   |Useful   |The Datetime timestamp of the most recent update.
-|owner      |N/A      |The Data field containing the email address of the user who originally created the document.
-|modified_by|N/A      |The Data field containing the email address of the user who last edited the document.
-|idx        |Unsure   |The Int (Integer) used internally for sorting documents in lists and child tables.
-|docstatus  |N/A      |The Int status of submittable documents (0 = Draft, 1 = Submitted, 2 = Cancelled).
-
-**The `"name"` entry** maps Frappe's internal document identifier directly to the
-primary key SQL column. Because it appears in `SCHEMA_CONFIG`, it is projected in
-the `SELECT` clause as `<column> AS name` and flows through like every other field —
-no special-casing required. You will typically also declare a separate human-visible
-id field (e.g. `ascend_database_id`) pointing to the same column so it appears on the
-form; two fields mapping to one column is expected and supported.
-
-## Step 2b — Custom name expressions (`NAME_EXPRESSION`, optional)
-
-Sometimes a table's natural identifier isn't a single column but a **computed
-value** — a concatenation of a style number and size, a coalesced key, etc. Set
-the `NAME_EXPRESSION` class attribute to a raw SQL expression to use it as the
-primary key. When set, it overrides `SCHEMA_CONFIG['name']` everywhere the
-primary key is used (the `SELECT` projection, the `load_from_db`/`get_values`
-`WHERE`, name-based filters, and `ORDER BY`), and the `"name"` entry in
-`SCHEMA_CONFIG` becomes optional:
-
-```python
-class AscendThing(AbstractVirtualDocType):
-    TABLE_NAME = "Things"
-    NAME_EXPRESSION = "CONCAT(Things.StyleNumber, '-', Things.Size)"
-    SCHEMA_CONFIG = {
-        'description': {'column': 'Description'},
-        # no "name" entry needed — NAME_EXPRESSION supplies the primary key
-    }
-```
-
-`NAME_EXPRESSION` stays a separate class attribute rather than a field config option
-because it is raw SQL: it is spliced in verbatim, is never bracket-quoted, and must
-carry its own table qualifiers (`Things.StyleNumber`, not `StyleNumber`) since it has
-no structural `table` key to supply them.
-
-The projection emits `CONCAT(...) AS name`, and `load_from_db` looks a record up
-with `WHERE CONCAT(...) = %s`, so the *same* expression is used on both sides and
-round-tripping by `name` stays consistent.
-
-**Caveats — read before using:**
-
-- **Uniqueness & non-null.** Frappe requires `name` to be unique and stable. If
-  the expression yields duplicate or `NULL` values, `load_from_db` silently
-  returns the first matching row and Link resolution becomes ambiguous. Verify
-  uniqueness first:
-  ```sql
-  SELECT <expr> AS name, COUNT(*) FROM <Table> GROUP BY <expr> HAVING COUNT(*) > 1
-  ```
-- **Non-sargable lookups.** `WHERE <expr> = %s` cannot use an index, so every
-  single-record load, link-title resolution, and name filter is a table scan.
-  Fine for modest tables; weigh it for large ones.
-- **JOIN dependency.** If the expression references a joined table/alias (e.g.
-  `cat.Topic`), that table must be declared in `JOIN_CONFIG` — the framework
-  emits the JOIN in every query, but an *undeclared* qualifier throws an opaque
-  SQL bind error at runtime. `validate_schema_config` catches this statically —
-  it runs automatically on `bench migrate` (see *Validating a config*) and raises
-  `ValueError` naming any qualifier not found in `TABLE_NAME` + `JOIN_CONFIG`.
-- **autoname.** Keep the DocType's `autoname`/mirrored id field pointing at a real
-  field; the framework populates `name` from the projection regardless.
-
-## Step 3 — Write the controller
-
-Inherit `AbstractVirtualDocType` and declare two class attributes:
+### 2. Write the controller
 
 ```python
 from bullwheel.ascend.virtual_doctype_base import AbstractVirtualDocType
 
 
 class AscendThing(AbstractVirtualDocType):
-    TABLE_NAME = "Things"             # Ascend SQL table name
-    JOIN_CONFIG: list = None          # Optional config for joining multiple tables. See Step 3b
-    SCHEMA_CONFIG = { ... }           # From Step 2 — must include a "name" entry
-    SHOW_FIELD_WARNINGS: bool = True  # Display a warning to the console when a lookup on an unmapped field is skipped.
-
+	TABLE_NAME = "Things"
+	SCHEMA_CONFIG = {
+		'name':         {'column': 'Thing Code'},
+		'thing_code':   {'column': 'Thing Code'},
+		'id':           {'column': 'ID', 'cache': True},
+		'description':  {'column': 'Description'},
+		'date_created': {'column': 'DateCreated', 'cache': True},
+	}
 ```
 
-Those four, plus the optional `NAME_EXPRESSION`, are the whole subclass contract.
-Everything per-field — alternate name resolution, cacheability —
-is declared inside `SCHEMA_CONFIG` rather than as its own class attribute.
+`name` is the record's identifier in Frappe. It must be unique and must not change.
 
-That's the whole controller. `load_from_db`, `get_list`, `get_count`, sorting,
-and the read-only guards are all inherited.
+### 3. Create the DocType
 
-### How unmapped fieldnames are handled
+Create it in the DocType editor with these settings:
 
-Every fieldname Frappe passes in is resolved through `SCHEMA_CONFIG`; what happens
-when there is no mapping depends on where the field appears:
+- **Is Virtual** checked.
+- **Fieldnames** that match the `SCHEMA_CONFIG` keys. Do not add a `name` field.
+- **Auto Name** either empty, or `field:<fieldname>` where that field uses the same column as `name`
+  (`field:thing_code` above). With any other field, Frappe overwrites that field's value with the name.
+- **Every field read-only**, and permissions limited to read, report, print and export.
+- **Title Field** set to something readable, such as `description`.
 
-| Where | Unmapped-field behavior |
+Then add the DocType to the permission table. See
+[Changing a permission, or adding a DocType](ROLES.md#changing-a-permission-or-adding-a-doctype).
+
+### 4. Migrate and check
+
+Run `bench --site <site> migrate`. Check that the list loads, sorts and filters, and that a Link field to
+the DocType finds records.
+
+## `SCHEMA_CONFIG` options
+
+| Option | Meaning |
 |---|---|
-| `fields` (SELECT) | Skipped with a console warning (`SHOW_FIELD_WARNINGS`). If *no* requested field resolves, the query raises instead of emitting invalid SQL. |
-| `filters` / `or_filters` (WHERE) | **Raises a clear error** naming the field — except Frappe's own standard fields (`_user_tags`, `_assign`, `owner`, `docstatus`, …), whose conditions are silently dropped so stock desk features (tags, assignments) keep working. See `IGNORED_STANDARD_FIELDS` in `virtual_doctype_base.py`. |
-| `order_by` | Falls back to `(SELECT NULL)` — Frappe's default `modified desc` sorts harmlessly. |
-| `get_values(name, fields)` | **Strict** — raises `ValueError` on any unmapped field, since these field lists are developer-authored (a silent skip would hide a typo as a permanent `None`). |
+| `column` | **Required.** The column name on its own. The framework adds the table name and brackets, so `Store UPC` and `Year` need no special care. |
+| `table` | The joined table or alias that holds the column. Defaults to `TABLE_NAME`. |
+| `alternate_name` | The field also identifies a record. See [Alternate names](#alternate-names). |
+| `cache` | The value never changes for a record, so `get_cached_value` may cache it. |
+| `foreign_key`, `references` | Make this a [related field](#related-fields-one-to-many). |
 
-Filter operators are also whitelisted (`=`, `!=`, `<`, `<=`, `>`, `>=`, `like`,
-`not like`, `in`, `not in`, plus the list view's `is set` / `not set`, which render
-as `IS [NOT] NULL`); anything else raises rather than reaching the query.
+An entry may be `None` to mark a field as deliberately unmapped. Raw SQL is not allowed. Unknown options
+stop `bench migrate` with an error that names the field.
 
-## Step 3b — Working with JOINs (optional)
+## Class attributes
 
-When a field's value lives in a related table (e.g. resolving a category name from a
-`Categories` table via a foreign key on `Products`), add a `JOIN_CONFIG` class
-attribute alongside `SCHEMA_CONFIG`. Each list entry describes one SQL JOIN:
+| Attribute | Meaning |
+|---|---|
+| `TABLE_NAME` | **Required.** The Ascend table |
+| `SCHEMA_CONFIG` | **Required.** The field map |
+| `JOIN_CONFIG` | Tables to join. See [Joined tables](#joined-tables) |
+| `NAME_EXPRESSION` | A SQL expression to use as `name`. See [Computed names](#computed-names) |
+| `EXCLUDE_NULL_NAME` | Leave out rows whose name is empty. Set it when the name column allows `NULL` |
+| `SHOW_FIELD_WARNINGS` | Print a console warning when an unmapped field is skipped. On by default |
+| `SHORT_CACHE_TTL_SECONDS` | How long `get_bulk_short_cached_values` keeps values. 300 by default |
 
-```python
-JOIN_CONFIG = [
-    {
-        "join":  "LEFT JOIN",                          # JOIN type
-        "table": "Categories",                         # Table to join
-        "alias": "cat",                                # Optional alias
-        "on":    "Products.TopicID = cat.ID",          # Full ON condition
-    }
-]
-```
+## Joined tables
 
-Renders as: `LEFT JOIN Categories AS cat ON Products.TopicID = cat.ID`
-
-Multiple entries are concatenated in order, so you can chain as many JOINs as needed.
-
-### Column qualification
-
-With a JOIN in place, a field sourced from a joined table names that table (or its
-alias) with the `table` key. Fields on the primary table say nothing — they take the
-`TABLE_NAME` default, and the framework qualifies them for you, so an ambiguous column
-name shared by two joined tables can't arise:
+Use `JOIN_CONFIG` when a value lives in another table that has **at most one** matching row:
 
 ```python
 SCHEMA_CONFIG = {
-    'name':               {'column': 'ID'},
-    'ascend_database_id': {'column': 'ID'},
-    'description':        {'column': 'Description'},
-    'category':           {'table': 'cat', 'column': 'Topic'},
+	...
+	'category': {'table': 'cat', 'column': 'Topic'},
 }
+JOIN_CONFIG = [{
+	"join":  "LEFT JOIN",
+	"table": "Categories",
+	"alias": "cat",                          # optional
+	"on":    "Products.TopicID = cat.ID",
+}]
 ```
 
-A `table` value that is neither `TABLE_NAME` nor a table/alias declared in
-`JOIN_CONFIG` is a structural error, caught on `bench migrate`.
+If more than one row can match, the join repeats records and inflates counts. Use a related field.
 
-### Discovering joined-table columns
+## Related fields (one-to-many)
 
-Use `--join-table` (repeatable) on the CLI to inspect the columns available from
-each joined table before writing the config:
-
-```bash
-bench --site <site> introspect-schema --table Products --join-table Categories --suggest --primary-key ID
-```
-
-### Validating a JOIN config
-
-`bench migrate` validates this automatically (see *Validating a config*). To run
-the same check by hand, pass the joined-table columns as
-`additional_discovered_columns`:
+A related field reads a table that has **many** rows per record. Ascend Product's vendor part numbers
+come from `VendorProducts`, which has a row for each vendor:
 
 ```python
-from bullwheel.bullwheel_core.doctype.bullwheel_settings.bullwheel_settings import get_default_ascend_database
-from bullwheel.ascend.schema_introspection import introspect_table_schema, introspect_join_schemas
-from bullwheel.ascend.validate_virtual_doctypes import validate_schema_config
-from bullwheel.ascend.doctype.ascend_thing.ascend_thing import AscendThing
-
-server = get_default_ascend_database()
-primary_schema  = introspect_table_schema(server, AscendThing.TABLE_NAME)
-joined_schema   = introspect_join_schemas(server, AscendThing.JOIN_CONFIG)
-
-validate_schema_config(AscendThing, primary_schema.keys(), joined_schema.keys())
+'vendor_part_numbers': {
+	'table': 'VendorProducts',    # not in JOIN_CONFIG
+	'column': 'PartNumber',
+	'foreign_key': 'ProductID',   # column on VendorProducts...
+	'references': 'ID',           # ...that points to this column on TABLE_NAME
+	'alternate_name': True,       # optional
+},
 ```
 
-Columns qualified with the primary table (or unqualified) are validated against
-the primary table; columns qualified with a JOIN table/alias are validated against
-the joined tables. A qualifier that is neither `TABLE_NAME` nor declared in
-`JOIN_CONFIG` is a structural error, caught even without introspected columns.
-Omitting `additional_discovered_columns` skips validation for join-qualified
-columns.
+- It shows the distinct values as one comma-separated list. Use a read-only `Small Text` field.
+- A filter matches if **any** related row matches. A negative filter (`!=`, `not like`, `not in`) matches
+  only if **no** related row does.
+- `name` cannot be a related field.
+- Both related columns should be indexed in Ascend.
+- Do not add `DISTINCT` or `GROUP BY` to the related SQL. Duplicates are removed in Python because doing it
+  in SQL made each load over 100 times slower.
 
----
+## Alternate names
 
-## Step 3c — Alternative name resolution fields (optional)
+Marking a field `alternate_name` lets people find a record by it. Ascend Product accepts a UPC or vendor
+part number wherever a Store SKU is expected. Typing one into a Link field switches it to the Store SKU.
 
-If you find it ideal to be able to load a record using a field value other than the
-assigned `name` field, mark those fields `'alternate_name': True`. Every filter on
-`name` (including `load_from_db` and Link resolution) is then widened to an OR across
-`name` plus those fields.
+These values are **not always unique** in Ascend. In November 2026, 541 UPCs and 1,805 vendor part
+numbers each belonged to more than one product. Lookups therefore rank their matches: `name` first, then
+the alternate fields in the order they are declared. Declare the most reliable one first.
 
-For example, `Ascend Product` can be loaded by UPC in addition to the Store SKU:
+- `load_from_db` and `get_values` use the best match. On a tie they take the lowest name.
+- `find_by_identifier` returns every record tied for best, for code that should not guess. Scan screens
+  use it through `product_lookup.resolve_scanned_product` and let the user pick.
+
+A filter such as `name in [...]` returns each record under the value that matched it, because Frappe's
+Data Import compares the results with the values it sent.
+
+## Computed names
+
+Set `NAME_EXPRESSION` when no single column identifies a record:
 
 ```python
-class AscendProduct(AbstractVirtualDocType):
-    TABLE_NAME = "Products"
-    SCHEMA_CONFIG = {
-        'name': {'column': 'Store UPC'},
-        'upc':  {'column': 'UPC', 'alternate_name': True},
-    }
+NAME_EXPRESSION = "CONCAT(VendorProducts.PartNumber, ' (', Vendor.Name, ')')"
 ```
 
-`name` itself cannot be flagged (a filter would widen into a meaningless self-OR);
-`bench migrate` rejects that.
+`SCHEMA_CONFIG` then needs no `name` entry, and *Auto Name* must not be `field:…`. The expression is used
+as written, so include table names and brackets, and declare any other table in `JOIN_CONFIG`. Check that
+the result is unique and never `NULL`. SQL Server cannot use an index on it, so lookups are slower.
 
-### Which name comes back
+## Reading Ascend data from code
 
-A record found through an alternate name is normally returned under its canonical `name`
-(the Store SKU). So typing a UPC or part number into a Link field validates, and the field
-switches to the Store SKU: Frappe's Link validation (`validate_link_and_fetch`) sends
-`name = <typed value>` and compares the result with `get_doc(...).name`.
+Each of these methods opens its own connection, so make one bulk call rather than many small ones.
 
-The one exception is a **batched** `name in [...]` lookup, which `get_list` answers with
-each record's `name` rewritten to the identifier that matched (`_echo_matched_identifier`).
-Data Import's Link check (`Column.validate_values`) sends exactly that and compares the
-returned names against the raw cell values, so it needs the echo.
+| Method | Use it for | Freshness |
+|---|---|---|
+| `get_values(name, fields)` | A few fields of one record. Accepts alternate names. `None` if not found | Live |
+| `get_bulk_values(names, fields)` | A few fields of many records, by `name` only. Returns `{name: values}`, without the ones not found | Live |
+| `find_by_identifier(identifier, fields=None)` | Every record tied for best match | Live |
+| `get_bulk_short_cached_values(names, fields)` | Values to display on many rows | Up to 5 minutes old |
+| `get_cached_value(name, field)` | One `cache` field of a record known to exist, such as a vendor's ID | Cached 5 minutes |
+| `frappe.get_doc(doctype, name)` | The whole record | Live |
+| `frappe.db.get_value(doctype, name, …)` | Link titles and generic code. Works through a [patch](MONKEY_PATCH.md) | Up to 1 hour old |
 
-### Ranking and shared identifiers
+Ascend does not tell Bullwheel when data changes, so cached values can be out of date. **Never cache:**
 
-Ascend's identifiers are not cleanly unique: in November 2026, 541 UPCs and 1,805 vendor
-part numbers each belonged to more than one product, and 601 part numbers equalled a
-*different* product's UPC or Store SKU. Single-record lookups (`load_from_db`, `get_values`,
-and through them Link resolution and link titles) therefore go through
-`find_by_identifier(identifier, fields=None)`, which:
+- checks that something exists or is unused, such as `_record_exists`, VPN checks and `scan_item`. A stale
+  answer creates duplicates
+- decrypted passwords
 
-1. Ranks each match by the field it matched on: `name` first, then the alternate-name fields
-   **in declaration order**. For Ascend Product: Store SKU beats UPC, which beats vendor
-   part number. Declare the strongest identifiers first.
-2. Keeps only the records at the best rank, ordered by `name`.
+A missing record is never cached by `get_bulk_short_cached_values`, so a new one appears at once.
 
-`load_from_db`/`get_values` take the first record (lowest `name`) and never raise. Code
-that should not guess calls `find_by_identifier` itself and handles several results;
-`product_lookup.resolve_scanned_product` does this, and the scan screens show a picker
-(`bullwheel.ascend.resolve_scanned_product` in `public/js/utils/ascend.js`).
+### Showing Ascend values on a child table
 
-## Step 3e — Related (one-to-many) fields (optional)
-
-Some values live on a table holding **many rows per record**. A vendor part number, for
-example, is `VendorProducts.PartNumber`, with one row per vendor of a product. A `JOIN_CONFIG`
-entry for such a table is wrong: it repeats the record once per related row, which
-duplicates list rows, inflates `get_count`, and makes `load_from_db` pick an arbitrary row.
-
-Declare the field as *related* instead, with `foreign_key` and `references`:
+Child rows show Ascend values, such as a description, through **virtual fields**: fields that are computed
+on load instead of stored. Check *Is Virtual* on the field and add a property to the controller. Look the
+values up once per row and share them:
 
 ```python
-SCHEMA_CONFIG = {
-    'name': {'column': 'Store UPC'},
-    'vendor_part_numbers': {
-        'table': 'VendorProducts',   # the real table name; NOT declared in JOIN_CONFIG
-        'column': 'PartNumber',
-        'foreign_key': 'ProductID',  # column on VendorProducts pointing back at the record
-        'references': 'ID',          # column on TABLE_NAME it points at
-        'alternate_name': True,      # optional: a part number also identifies the product
-    },
-}
+class OrderReceiptItem(Document):
+	def _ascend_fields(self):
+		if not hasattr(self, "_ascend_field_cache"):
+			self._ascend_field_cache = (
+				VendorProduct.get_bulk_short_cached_values([self.vpn], ["description", "upc"]).get(self.vpn)
+				if self.vpn else None
+			)
+		return self._ascend_field_cache
+
+	@property
+	def description(self):
+		fields = self._ascend_fields()
+		return fields.get("description") if fields else None
 ```
 
-The framework never JOINs a related field; it reads it through correlated subqueries:
+That alone runs one query per uncached row. `OrderReceipt.onload` avoids this by calling
+`get_bulk_short_cached_values` for every row first, so the rows then read from the cache.
 
-| Where | What it renders |
+The real controller also handles rows that point to a New Product, which it reads with
+`frappe.db.get_value`. Location Inventory and Swap Tag Batch Item use the same pattern.
+
+### Saving a table with many links
+
+On every save, Frappe checks each Link by loading the whole linked record, one connection per row. A
+warehouse location with 20 products took about 18 seconds to save.
+
+Location Inventory replaces that check. `LocationInventory.get_invalid_links` returns nothing, and
+`WarehouseLocation.get_invalid_links` checks the new and changed rows with one query, in
+`find_invalid_inventory_products`. Do the same for any table with many rows linked to a virtual DocType.
+
+## How unmapped fields are handled
+
+| Where the field is used | What happens |
 |---|---|
-| SELECT | The distinct values, sorted and comma-separated (`'211887, 211887-178'`). SQL joins the raw values with `STRING_AGG` (SQL Server 2017+) on an internal `NCHAR(31)` delimiter; the framework drops duplicates (case-insensitively) and rejoins them with `', '` on every read path (`_collapse_related_values`). Use a `Small Text` read-only field in the JSON. |
-| Filter `=`, `like`, `in`, `<`, … | `EXISTS (…)`: any related row matches. |
-| Filter `!=`, `not like`, `not in` | `NOT EXISTS (…)` of the positive form: **no** related row matches. |
-| `is set` / `not set` | `EXISTS` / `NOT EXISTS` of a non-null related value. |
-| `alternate_name` | `name` filters widen with the `EXISTS`; a batched `name in [...]` lookup's echo-back finds the matched value with one extra query (see *Step 3c — Which name comes back*). |
-| `order_by` | Sorts by the aggregated list. |
+| List columns | Skipped with a console warning. An error if none of the fields are mapped |
+| Filters | An error naming the field. Frappe's own fields, such as `_assign` and `owner`, are ignored |
+| Sorting | Ignored |
+| `get_values`, `get_bulk_values`, `find_by_identifier` | `ValueError` |
 
-Notes:
-- The related table gets its own alias (`related_<fieldname>`), so it never collides with
-  `TABLE_NAME` or a JOIN alias, even when relating a table to itself.
-- `name` cannot be a related field; `bench migrate` rejects that. Live validation checks
-  `column` and `foreign_key` against the related table and `references` against the primary
-  table.
-- Index `foreign_key` and `column` on the related table (Ascend has
-  `IX_VendorProducts_ProductID` and `IX_VendorProducts_PartNumber`).
-- Paged queries with an *exact* (`=`/`in`) related condition add
-  `OPTION (USE HINT ('DISABLE_OPTIMIZER_ROWGOAL'))`. Without it SQL Server scans every
-  product looking for a page of matches that holds one row (≈1.3s → ≈0.2s). Other queries
-  keep the row goal, which is faster for sorted pages and broad `LIKE` searches.
+Map Ascend's modified date to `modified`, as Ascend Product does, so Frappe's default sort works.
 
-## Step 3d — Virtual DocTypes are read-only
+Filters support `=`, `!=`, `<`, `<=`, `>`, `>=`, `like`, `not like`, `in`, `not in` and `is` (set or not
+set). Anything else is an error.
 
-Bullwheel never writes to Ascend. Ascend runs backend validation when a record is created or
-saved that Bullwheel cannot replicate, and writing around it produced records Ascend itself
-mishandled (a NULL `ModifierLocationID` hid purchase-order lines, for example). `db_insert` and
-`db_update` therefore refuse with `frappe.PermissionError`, and `delete` refuses too. The previous
-write framework (`ALLOW_WRITE`, `INSERT_DEFAULTS`, `linked_id`, the CreatorID/ModifierID
-attribution) was removed; it is recoverable from git history (the commit before "Remove
-Bullwheel's write path to Ascend").
+## Checks before migrate
 
-Practical consequences when you build a controller:
+`bench migrate` checks every controller first:
 
-- Mark every data field `read_only` in the DocType JSON and give the permission row only
-  `read`, `report`, `print` and `export`, so the desk shows no Save button and API edits are
-  rejected before they reach the controller.
-- New Ascend records are created by staging a **New Product** in Bullwheel and importing its
-  Vendor Products sheet into Ascend (see `RECEIVING_FLOW.md`), never by saving a virtual DocType.
-- The SQL Server login Bullwheel uses needs `SELECT` only. `get_bulk_values` creates a `#temp`
-  table in tempdb, which the public role may do without any grant on Ascend's tables.
-- Any code that must look at "does Ascend already have this identifier?" uses the read helper
-  `_record_exists(name)` (it widens to `alternate_name` fields, so a UPC counts).
+1. **The config is valid**, and every table it uses is declared. A problem **stops the migration**.
+2. **The DocType matches.** Unmapped fields and an unsafe *Auto Name* print a warning.
+3. **The columns exist in Ascend.** A missing column **stops the migration**. If Ascend cannot be reached,
+   this check is skipped with a warning.
 
-## Step 4 — Create the DocType JSON
+## Troubleshooting
 
-Create the DocType in the editor (`is_virtual = 1`).
-
-Set on the DocType:
-- `is_virtual = 1`
-- `autoname = field:ascend_database_id` (or whichever fieldname mirrors the primary key — not `field:name`, as that is a reserved meta-field and causes a naming loop)
-- `title_field = <your "primary" display field>`
-- The primary-key field marked `unique`; keep it out of `in_list_view` (it's a UUID).
-
-The fieldnames in the JSON **must** match the keys in `SCHEMA_CONFIG` — `bench
-migrate` warns about any JSON field with no mapping, since filtering on such a
-field raises an error at runtime. The `"name"` key in `SCHEMA_CONFIG` is handled
-by the framework and does not correspond to a declared DocType field — omit it
-from the JSON.
-
-
-## Step 5 — Migrate and verify
-
-```bash
-bench --site <your-site> migrate
-```
-
-Then check: the list view loads, **clicking a column header sorts** (the framework
-wires `order_by` through automatically), filters work, and a Link field pointing
-at the DocType autocompletes.
-
----
-
-## Validating a config
-
-**Validation runs automatically on `bench migrate`.** The `before_migrate` hook
-(`bullwheel/ascend/validate_virtual_doctypes.py`) checks every virtual DocType
-whose controller inherits `AbstractVirtualDocType`:
-
-1. **Structural checks** (always): every entry normalizes cleanly (a dict or `None`,
-   no unknown option keys, a bare `column` present, boolean flags), SCHEMA_CONFIG non-empty, a primary key defined (a `"name"` entry or a
-   `NAME_EXPRESSION`), `name` not flagged `alternate_name`, and every field's `table`
-   — plus every qualifier inside `NAME_EXPRESSION` — declared in `TABLE_NAME` +
-   `JOIN_CONFIG`. A failure raises `ValueError` and **blocks the migration** with the
-   exact problem named.
-2. **DocType JSON alignment**: a console warning for any declared JSON field with
-   no SCHEMA_CONFIG mapping.
-3. **Live column checks** (when the Ascend database is reachable): every `column` is
-   confirmed to exist in the introspected primary/joined table schema, routed by the
-   field's `table`. If the server is unreachable, this pass is skipped with a warning so
-   migration is not blocked.
-
-To run the same check by hand (e.g. while authoring a config):
-
-```python
-from bullwheel.bullwheel_core.doctype.bullwheel_settings.bullwheel_settings import get_default_ascend_database
-from bullwheel.ascend.schema_introspection import introspect_table_schema
-from bullwheel.ascend.validate_virtual_doctypes import validate_schema_config
-from bullwheel.ascend.doctype.ascend_thing.ascend_thing import AscendThing
-
-schema = introspect_table_schema(get_default_ascend_database(), AscendThing.TABLE_NAME)
-validate_schema_config(AscendThing, discovered_columns=schema.keys())
-```
-
----
-
-## Reading a subset of fields — `get_values`
-
-`load_from_db` fetches the **whole** record (`SELECT *`, plus any JOINs). When you
-only need a couple of columns from a linked record — for example a child table
-whose virtual fields mirror the linked product's `description` and `upc` — loading
-the full document is wasteful, and reading each field separately would issue one
-query per field.
-
-`AbstractVirtualDocType.get_values(name, fields)` is the lean alternative: it
-runs a **single** query selecting only the requested fields, resolving their SQL
-columns from `SCHEMA_CONFIG` so column names stay single-sourced. It returns a
-`frappe._dict` of the requested fields, or `None` when no record matches.
-
-`get_values` is **strict**: because its field lists are developer-authored, an
-empty/non-list `fields` argument or a field with no `SCHEMA_CONFIG` mapping raises
-a `ValueError` naming the field, instead of silently returning `None` for it.
-
-```python
-from bullwheel.ascend.doctype.ascend_product.ascend_product import AscendProduct
-
-values = AscendProduct.get_values("012345678905", ["description", "upc"])
-# -> {'description': 'Rossignol Experience 80', 'upc': '0012345678905'} or None
-```
-
-**Pattern — virtual fields on a child table that mirror a linked record.** Memoize
-one `get_values` call on the document instance so multiple virtual-field properties
-share a single query per row. This is exactly how `Location Inventory` populates its
-`description` and `upc` fields from the linked `Ascend Product`:
-
-```python
-class LocationInventory(Document):
-
-    def _ascend_fields(self):
-        """Fetch and memoize the linked Ascend Product's mirrored fields so both
-        virtual fields share a single SQL query per document instance."""
-        if not hasattr(self, "_ascend_field_cache"):
-            self._ascend_field_cache = (
-                AscendProduct.get_values(self.product, ["description", "upc"])
-                if self.product else None
-            )
-        return self._ascend_field_cache
-
-    @property
-    def description(self):
-        fields = self._ascend_fields()
-        return fields.get("description") if fields else None
-
-    @property
-    def upc(self):
-        fields = self._ascend_fields()
-        return fields.get("upc") if fields else None
-```
-
-Notes:
-- The lookup is by the primary key — `get_values` filters on `SCHEMA_CONFIG["name"]`,
-  so `name` here is the linked record's Frappe identifier (for `Ascend Product`, the
-  `[Store UPC]`).
-- Guard against an empty link (`if self.product else None`) and a missing record
-  (`get_values` returns `None`) so the properties degrade to `None` rather than raising.
-- `JOIN_CONFIG` is still applied, so fields sourced from a joined table resolve
-  correctly. If your requested fields don't need the JOIN, it is emitted but harmless.
-- This is a per-row query. For a large grid where every row references a different
-  record, that is N queries; a grid-wide `WHERE <pk> IN (...)` prefetch on the parent
-  would collapse it to one, at the cost of more wiring.
-
----
-
-## Gotchas & Known Limitations
-
-**Link validation loads the whole virtual record, per row, on every save.** For a Link or
-Dynamic Link to a virtual DocType, Frappe's `get_invalid_links` calls
-`frappe.get_doc(doctype, name).as_dict()`, one full Ascend load and connection for every row
-of every child table each time the parent saves, whether or not the row changed. A Warehouse
-Location holding 20 products took ~18s to save for a one-unit check-in. A child table with many
-rows linking to a virtual DocType should skip that check and validate in bulk from the parent,
-as Location Inventory does: `LocationInventory.get_invalid_links` returns nothing, and
-`WarehouseLocation.get_invalid_links` adds `find_invalid_inventory_products(rows)`. That function
-checks only new or changed rows (via each row's `_doc_before_save`), uses one `get_bulk_values`
-query, and resolves the rare UPC or part number entry to its Store SKU as Frappe's own check did.
-
-**Never dedupe a related field in SQL.** A `DISTINCT`/`GROUP BY` derived table (or
-`NOT EXISTS` against duplicates) inside a related field's projection, combined with the
-alternate-name `WHERE`, makes SQL Server aggregate the whole related table: ~0.7s per load
-instead of ~0.004s. Keep the projection a plain correlated `STRING_AGG` and dedupe in Python
-(see *Step 3e*).
-
-**GUID / `uniqueidentifier` primary keys — handled automatically.** Many Ascend
-tables key on a SQL Server `uniqueidentifier` (e.g. `Categories.ID`). pymssql
-returns those columns as Python `uuid.UUID` objects, which Frappe cannot use as
-identifiers (a UUID `name` or Link value raises `Unsupported filters type: UUID`
-in the query builder). The base class normalizes every record through
-`to_document_dict`, converting UUID values to strings, so `name`, Link fields,
-and filters all work. **No action needed** — just be aware the `name` will be the
-lowercase, hyphenated GUID string.
-
-**"Show Title in Link Fields" works on virtual DocTypes** — enable it normally
-(set `show_title_field_in_link` and `title_field`). Frappe resolves link titles via
-`frappe.db.get_value(doctype, name, title_field)` (and `get_values` for the version
-diff), and core's query engine has **no virtual-doctype routing** — left alone it
-runs the query against a `tab<DocType>` table that doesn't exist, raising
-`Table '...' doesn't exist`. Bullwheel closes this gap in
-`bullwheel/monkey_patches/virtual_link_title.py`: it patches `Database.get_value` and
-`Database.get_values` (installed once from `bullwheel/__init__.py`) so that, when the
-DocType is virtual **and** the filters select rows purely by `name`, the value is
-read through the controller's `load_from_db` instead of the database. All other calls
-delegate to the original implementation untouched. This single choke point covers
-every link-title path — form load, the `get_link_title` endpoint, version diffing,
-print view — so a saved Link field shows the `title_field` (e.g. the product
-description) rather than the raw GUID `name`. For a full walkthrough of how the patch
-works and how it is applied, see `MONKEY_PATCH.md`.
-
-## Troubleshooting and Common Issues
-
-- **Incorrect Number of Records Displayed in List View** — This usually occurs when the JOIN config for the doctype is incorrect.
-
-## Why this shape
-
-- **Single source of truth** — one `SCHEMA_CONFIG` drives the field map and SELECT
-  clause so they cannot drift apart. Per-field concerns live *on the field* rather than
-  in parallel collections keyed by fieldname, so adding one doesn't add a class attribute
-  and a field is never described in two places at once.
-- **Structure over string parsing** — `table` and `column` are separate properties, so
-  the framework composes the qualified reference instead of re-parsing a string the author
-  assembled. Qualifier validation becomes an equality check, and quoting stops being the
-  author's problem.
-- **`name` is just another field** — declaring `"name"` in `SCHEMA_CONFIG` is
-  explicit rather than inferred: the framework no longer needs to search for which
-  field maps to the primary key, and the `WHERE` clause for `load_from_db` comes
-  directly from that entry. No separate `PRIMARY_KEY_COLUMN` attribute is required.
-- **Sorting fixed once** — `get_list` translates the list view's `order_by`
-  (including DocType names with spaces) into a real SQL `ORDER BY`. No per-DocType
-  sorting code, and no repeat of the original Ascend Product sorting bug.
-- **UUIDs de-emphasized** — the `"hidden"` primary key stays out of list columns
-  and is shown only as an id in autocomplete network responses, while remaining
-  fully accessible on the form.
-- **Explicit controllers** — the framework removes boilerplate but does not
-  auto-generate controllers; you still see and own the class and its config.
+- **Repeated records or a wrong count:** a join matches more than one row. Use a related field.
+- **"No SCHEMA_CONFIG mapping exists":** something filters by a field that is not in `SCHEMA_CONFIG`.
+- **IDs look like GUIDs:** many Ascend `ID` columns are `uniqueidentifier`. The framework converts them to
+  text, so they work as normal values.
+- **A test tries to reach Ascend:** unit tests must never do this. Replace `MSSQLDatabase` and
+  `get_default_ascend_database` with mocks where the tested module imports them.

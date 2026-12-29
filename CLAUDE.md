@@ -1,7 +1,23 @@
 # Agent Context File
 # Project: Barrie's "Bullwheel" App
 # Generated from development conversation with Carter
-# Updated: July 17, 2026
+# Updated: December 29, 2026
+
+This file holds the rules for working on Bullwheel. How each feature works is in `docs/`, the single source of
+truth. Read the page for the area you are changing, and update it in the same change:
+
+| Area | Page |
+|---|---|
+| Virtual DocTypes over Ascend tables | `docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md` |
+| Receiving, New Products, import sheets | `docs/RECEIVING_FLOW.md` |
+| Label printing | `docs/LABEL_PRINTING.md`, `docs/BULLWHEEL_PRINT_SERVICE.md` |
+| Description templates | `docs/DESCRIPTION_TEMPLATES.md` |
+| SQL Server connection and queries | `docs/MSSQLDatabase.md` |
+| Shared client scripts | `docs/CLIENT_UTILITIES.md` |
+| API integrations | `docs/API_INTEGRATION_DEVELOPMENT.md` |
+| Roles and permissions | `docs/ROLES.md` |
+| Frappe patches, overrides and upgrades | `docs/MONKEY_PATCH.md`, `docs/FRAPPE_UPGRADE_STABILITY.md` |
+| Step-by-step guides for staff | `docs/guides/`: update when a button, label or step they mention changes |
 
 ---
 ## Explicit Agent Instructions
@@ -86,42 +102,13 @@ All Rights Reserved. The GitHub repository and the Docker Hub image are public, 
 `pymssql` was selected over `mssql-python` and `python-tds` for the following reasons:
 - Bundles FreeTDS — **no OS-level ODBC driver installation required** inside the Docker container
 - Installable purely via `pip` inside the bench environment
-- Survives container rebuilds as long as it is listed in the app's `requirements.txt`
+- Survives container rebuilds, because it is listed in the app's `pyproject.toml` dependencies
 - Sufficient performance for routine business queries
 - Larger community and more Stack Overflow resources than `python-tds`
 
-Install inside bench:
-```bash
-cd /workspace/frappe-bench
-./env/bin/pip install pymssql
-```
-
 ---
 
-## SQL Server DocType
-
-A DocType named **`SQL Server`** lives in the **Bullwheel** app at `bullwheel/database/doctype/sql_server/`. It represents a configured SQL Server connection and is the source of credentials for the `MSSQLDatabase` handler.
-
-### Fields (Bullwheel app — current)
-
-| Fieldname | Fieldtype | Notes |
-|---|---|---|
-| `server_name` | Data | IP address or hostname (required) |
-| `database_name` | Data | Target database name (required) |
-| `authentication_method` | Select | "SQL Server Authentication" or "Windows Authentication (WIP)" (required) |
-| `username` | Data | Shown only when SQL Server Authentication is selected |
-| `password` | Password | Frappe encrypts automatically at rest; shown only when SQL Server Authentication is selected |
-| `trust_server_certificate` | Check | Whether to trust the server certificate |
-
-### Whitelisted Method
-
-`test_connection` is a module-level `@frappe.whitelist()` function in `bullwheel/database/doctype/sql_server/sql_server.py` — **not** a method on the `SQLServer` Document class. It is called from the DocType form button via:
-
-```
-bullwheel.database.doctype.sql_server.sql_server.test_connection
-```
-
-### Bench Commands After Changes
+## Bench Commands After Changes
 
 | Change Type | Command |
 |---|---|
@@ -130,41 +117,14 @@ bullwheel.database.doctype.sql_server.sql_server.test_connection
 
 ---
 
-## Database Architecture
+## Ascend Access
 
-Bullwheel connects to external SQL Server instances through a single-layer architecture:
+Bullwheel **only reads** Ascend. Details: `docs/MSSQLDatabase.md` and `docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md`.
 
-```
-bullwheel/
-└── bullwheel/
-    ├── database/
-        ├── SQLServer.py          ← MSSQLDatabase — connection / execution layer
-        ├── exceptions.py         ← Custom exception hierarchy
-        └── doctype/sql_server/   ← SQL Server DocType (stores credentials)
-    
-```
-
-**`MSSQLDatabase` (`database/SQLServer.py`)**
-The connection and execution primitive. Owns: connection lifecycle (`connect`, `close`, `__enter__`/`__exit__`), raw query execution (`sql`), transaction management (`commit`, `rollback`, `begin`), and health check (`test_connection`). The Virtual DocType Framework uses it directly for all Ascend queries — controllers write no SQL and do not interact with `MSSQLDatabase` directly.
-
-**Virtual DocType controllers** (e.g. `ascend_product.py`) inherit from `AbstractVirtualDocType` and declare only a `SCHEMA_CONFIG` dict plus `TABLE_NAME` (and optionally `JOIN_CONFIG`, `NAME_EXPRESSION`, `SHOW_FIELD_WARNINGS`). The base class derives the `SELECT` clause and field→column resolution from `SCHEMA_CONFIG` and owns all query logic (`get_list`, `get_count`, `load_from_db`, `get_values`).
-
-**`_build_where_clause`** (in `virtual_doctype_base.py`) handles both dict-format and list-format Frappe filters and the operators in `OPERATOR_MAP` (`=`, `!=`, `<`, `<=`, `>`, `>=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`, plus `is set`/`not set` → `IS [NOT] NULL`). A condition on `name` is widened to an OR across `name` plus every field flagged `alternate_name`.
-
-### Design Note
-
-`MSSQLDatabase` originally contained high-level query methods (`get_value`, `get_all`, `exists`, `count`, `insert`, `set_value`, `delete`) modeled after `frappe.db`. These were removed because their equality-only filter logic could not serve real Ascend queries (no LIKE, no OR, no bracket-quoted columns, no OFFSET pagination). A second layer, `AscendDatabase`, was introduced but has since been eliminated — all query-building logic now lives in `AbstractVirtualDocType` in `virtual_doctype_base.py`.
-
-### `SQLServer.py` — Constructor
-
-The constructor accepts a `SQL Server` Frappe document and an optional `timeout`. Password decryption is handled internally via `get_decrypted_password` so callers never touch credentials directly.
-
-The Virtual DocType Framework (`AbstractVirtualDocType`) uses `MSSQLDatabase` directly for all Ascend queries.
-
-```python
-with MSSQLDatabase(server_document) as database:
-    results = database.sql("SELECT ...", values, as_dict=True)
-```
+- **`MSSQLDatabase`** (`bullwheel/database/SQLServer.py`) opens the connection and runs queries. It takes its credentials from a **`SQL Server`** record.
+- **`AbstractVirtualDocType`** (`bullwheel/ascend/virtual_doctype_base.py`) builds every query for the virtual DocTypes. A controller declares `TABLE_NAME` and `SCHEMA_CONFIG`, and writes no SQL.
+- Don't add general query helpers (`get_value`, `get_all` and so on) to `MSSQLDatabase`. They were removed because their simple filters could not serve real Ascend queries. Query building belongs in `AbstractVirtualDocType`.
+- `db_insert`, `db_update` and `delete` raise on virtual DocTypes, and a test fails if any module writes to `Products` or `VendorProducts`.
 
 ---
 
@@ -218,7 +178,7 @@ Two roles, Warehouse Staff and Warehouse Manager. Guide: `docs/ROLES.md`. When c
 The **Warehouse Location** DocType lives in the `warehouse` module and represents physical locations in the warehouse. It uses a parent-child hierarchy with an `is_group` checkbox.
 
 - **Group locations** (e.g., "Basement, Aisle B") are containers for child locations. They cannot directly hold inventory.
-- **Leaf locations** (e.g., "Bin 234, Shelf 123") can hold inventory via a child table `inventory_items` (SKU + quantity pairs).
+- **Leaf locations** (e.g., "Bin 234, Shelf 123") can hold inventory via a child table `location_inventory_quantities` (**Location Inventory** rows: product + quantity).
 
 ### Inventory Terminology
 
@@ -229,87 +189,16 @@ When discussing what's stored in a location, preferred terms are:
 
 ### Hierarchy Validation
 
-`depends_on` controls field *visibility* only — it does not delete data. Enforcing the group/leaf constraint requires code-based validation.
-
-**Recommended approach: combine server-side validation with a client-side `onchange` handler.**
-
-**File locations:**
-
-```
-barries/
-└── doctype/
-    └── warehouse_location/
-        ├── warehouse_location.py      ← validate() method here
-        ├── warehouse_location.json    ← DocType definition
-        └── warehouse_location.js     ← client-side onchange handler
-```
+`depends_on` controls field *visibility* only — it does not delete data. The group/leaf rules are enforced on the server, in `validate()` in `bullwheel/warehouse/doctype/warehouse_location/warehouse_location.py`.
 
 ---
 
-## Product Reference Architecture
+## Product References
 
-The `product` field on the Location Inventory child DocType is a standard Frappe **Link** field pointing to the `Ascend Product` virtual DocType. Products (~200,000 SKUs) live in the Ascend RMS SQL Server and are never replicated into MariaDB. The virtual DocType handler bridges them into native Frappe Link UX, enabling autocomplete and `fetch_from` auto-population. See the Ascend Product section below for the full field mapping and handler details.
+Products (about 200,000 SKUs) stay in Ascend and are never copied into MariaDB. The virtual DocType **`Ascend Product`** makes them available to Link fields.
 
----
+- An Ascend Product's `name` is its **Store SKU** (the Ascend column is called `Store UPC`), not Ascend's GUID, which is in `ascend_database_id`.
+- A product may also be a **New Product** (`NP-#####`) that Ascend does not have yet. Anything that stores a product therefore stores **a type and a name**, in a Dynamic Link: `item_type` and `vpn` on Order Receipt Item; `product_type` and `product` on Location Inventory and Swap Tag Batch Item.
+- Scan-driven screens resolve codes with `resolve_scanned_product` in `ascend/product_lookup.py`. Swap prices go through `get_swap_prices` and `set_swap_prices` in `product_price.py`.
 
-## Ascend Product Virtual DocType — Field Mapping
-
-The **`Ascend Product`** DocType (module: `Ascend`, `is_virtual = 1`) maps a subset of the Ascend RMS `Products` table to Frappe fields. Not every SQL column has a corresponding field — only the columns relevant to Bullwheel operations are surfaced. The controller's `load_from_db` / `get_list` methods translate between the SQL column names and the Frappe fieldnames using the mapping below.
-
-**Key DocType properties:**
-- `autoname = field:ascend_database_id` → the Frappe `name` (primary key) is the Ascend `ID` column
-- `title_field = description`
-- `ascend_database_id` is marked `unique`
-
-## New Product lifecycle (Bullwheel never writes to Ascend)
-
-Ascend validates products and vendor products on creation in ways Bullwheel cannot replicate, so Bullwheel only **reads** Ascend. A product (or a vendor part number) Ascend does not have yet is a **New Product** document in Bullwheel's own database (`ascend/doctype/new_product/`), exported on an Ascend *Vendor Products* import sheet and imported by staff:
-
-- `entry_type`: *New Product* (Case A, the full form) or *Existing Product* (Case B: add this vendor's part number to a product already in Ascend, `ascend_product`, or pending from another vendor, `base_new_product`; Ascend attaches it by UPC).
-- `status`: Pending → Exported → Imported (+ Import Failed, Cancelled). Exported/Imported records lock their identity fields.
-- Named `NP-#####`. The Store SKU is assigned by Ascend and filled in on matching; until then labels barcode `upc or store_sku or vpn`.
-- `ascend/new_product_reconciliation.py` matches imported products (Ascend Vendor Product named `<VPN> (<vendor>)`) every 15 minutes and from *Check Ascend* buttons: it links `ascend_product`, creates Product Price / Ski with Bindings, and repoints Location Inventory and Swap Tag Batch Item rows.
-- Anything that stores a product reference stores `(product_type, product)`: **Order Receipt Item** (`item_type`/`vpn`), **Location Inventory** and **Swap Tag Batch Item** (`product_type`/`product`). Scan-driven screens use `ascend/product_lookup.py:resolve_scanned_product`; swap prices go through `product_price.get_swap_prices/set_swap_prices` (a pending New Product keeps its own `swap_price`; an Ascend Product uses Product Price).
-- Label resolution: `NewProduct.LABEL_RESOLUTION_OPTIONAL` — prints itself until `ascend_product` is set, then prints the live Ascend Product (`label_printing/resolution.py`).
-- Export: Order Receipt's *Export Received Batch* (PO + Vendor Products sheets, zipped) and per-vendor *Bulk Product Import*. The Vendor Products template has no Vendor column, so a sheet is one vendor's products. Details: `docs/RECEIVING_FLOW.md`.
-
-## Virtual DocType Framework
-
-A reusable framework for building read-only virtual DocTypes over Ascend SQL Server tables. **Bullwheel never writes to Ascend** (see *New Product lifecycle* below): `db_insert`/`db_update`/`delete` raise, the SQL login needs `SELECT` only, and the former write machinery (`ALLOW_WRITE`, `INSERT_DEFAULTS`, `linked_id`, Ascend edit attribution) was deleted — recover it from git history if ever needed. It eliminates the per-controller boilerplate (`get_list`/`get_count`/`load_from_db`, hand-written `FIELD_TO_COLUMN`/`SELECT_CLAUSE`/`SEARCH_COLUMNS`, separate search hooks, and the recurring sorting bug). A new DocType needs only a `SCHEMA_CONFIG` dict and a three-attribute controller.
-
-**Step-by-step guide:** `docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md`
-
-**Files:**
-
-| File | Role |
-|---|---|
-| `ascend/virtual_doctype_base.py` | `AbstractVirtualDocType` — inherit this. Derives everything from `SCHEMA_CONFIG`, inherits `load_from_db`/`get_list`/`get_count`/`get_values`, wires `order_by` through to SQL, enforces the fieldname/operator policy (below), and refuses writes. |
-| `ascend/schema_config.py` | The `SCHEMA_CONFIG` field config contract: the valid option keys and `normalize_schema_config`, which expands each authored entry into its canonical internal form and rejects unknown/wrongly-typed keys. Imported by both the runtime base class and validation, so there is one definition of a valid config. |
-| `ascend/validate_virtual_doctypes.py` | `validate_schema_config(doctype_class, ...)` (structural + optional live column checks) and `validate_all_virtual_doctype_schemas` — wired to the `before_migrate` hook so a misconfigured controller blocks `bench migrate` with the exact problem named. |
-| `ascend/schema_introspection.py` | `introspect_table_schema` / `introspect_join_schemas` (query `INFORMATION_SCHEMA.COLUMNS` via `MSSQLDatabase`), `suggest_schema_config`, `format_schema_table`. |
-| `commands.py` | Bench CLI: `bench --site <site> introspect-schema --table <Table> [--join-table <T>] [--suggest] [--primary-key <Col>]`. |
-
-**`SCHEMA_CONFIG`** — single source of truth. One entry per field, each a dict of per-field options (consolidated 2026-07 from the former flat `fieldname -> "Table.Column"` string plus the separate `ALT_NAME_RESOLUTION_FIELDS` / `LINKED_ID_FIELDS` class attributes):
-
-```python
-SCHEMA_CONFIG = {
-    'name':        {'column': 'Store UPC', 'cache': True},   # required (or set NAME_EXPRESSION)
-    'description': {'column': 'Description'},
-    'upc':         {'column': 'UPC', 'alternate_name': True}, # also identifies a record
-    'category':    {'table': 'cat', 'column': 'Topic'},       # from a JOIN_CONFIG table
-}
-```
-
-Options: `column` (required, **bare** — the framework adds the table qualifier and bracket-quotes it), `table` (defaults to `TABLE_NAME`), `alternate_name`, `cache` (declarative only — nothing caches yet), and `foreign_key` + `references` for a **related (one-to-many) field** (e.g. Ascend Product's `vendor_part_numbers` over `VendorProducts`), which is never JOINed but read via correlated subqueries: projected as a distinct comma-separated list, filtered with `EXISTS`/`NOT EXISTS`. Single-record lookups go through `find_by_identifier`, which ranks matches `name` → alternate names in declaration order (Store SKU > UPC > vendor part number) and returns every record tied at the best rank; `load_from_db`/`get_values` take the first (lowest name) and never raise, while `resolve_scanned_product` returns `{"candidates": [...]}` for the scan-screen picker. See `VIRTUAL_DOCTYPE_DEVELOPMENT.md` § Step 3c/3e. An entry may be `None` to declare a field deliberately unmapped. **An unknown option key raises** on `bench migrate` naming the field, as does a bare-string entry or a `column` that still carries a `Table.` qualifier. A field config **cannot** hold raw SQL (quoting is unconditional); a computed primary key uses `NAME_EXPRESSION`, which remains a separate class attribute for that reason.
-
-Per-field data is read through accessors — `_column_for(field)` (the one resolution primitive), `_field_config(field)`, `alternate_name_fields()`, `cache_fields()` — over a per-class memoized normalized config (`_normalized_schema()`). The memo is a dict keyed by class on the base class, deliberately not a plain class attribute, which would leak one controller's config into every other.
-
-**Unmapped-fieldname policy** (the recurring invalid-SQL bug class, fixed 2026-07): SELECT fields with no mapping are skipped with a console warning (zero resolvable fields raises); WHERE filters on unmapped fields `frappe.throw` a clear error, except Frappe standard fields (`_user_tags`, `_assign`, `owner`, `docstatus`, … — `IGNORED_STANDARD_FIELDS`), which are silently dropped so desk features keep working; `order_by` falls back to `(SELECT NULL)`; `get_values` is strict and raises `ValueError` on any unmapped requested field. Filter operators are whitelisted via `OPERATOR_MAP` (plus `is set`/`not set` → `IS [NOT] NULL`).
-
-**GUID primary keys:** SQL Server `uniqueidentifier` columns come back from pymssql as `uuid.UUID` objects. The base class runs every record through `to_document_dict`, stringifying UUIDs so `name`, Link values, and filters work. Without this, a UUID-keyed virtual DocType raises `Unsupported filters type: UUID`.
-
-**"Show Title in Link Fields" is supported on virtual DocTypes.** It used to crash: Frappe resolves link titles via `frappe.db.get_value`/`get_values`, which query a non-existent `tab<DocType>` table. Bullwheel now patches `Database.get_value`/`get_values` (`bullwheel/monkey_patches/virtual_link_title.py`, applied once from `bullwheel/__init__.py`) so that name-based lookups on a virtual DocType resolve through the controller's `load_from_db` instead of the database. One choke point covers every path (form load, the `get_link_title` endpoint, version diff, print). Enable `show_title_field_in_link` + `title_field` normally. See `VIRTUAL_DOCTYPE_DEVELOPMENT.md` § Gotchas, and `docs/MONKEY_PATCH.md` for a full walkthrough of the patch.
-
-**Sorting fix:** `AbstractVirtualDocType.get_list` parses Frappe's `order_by` (backtick-aware, so DocType names with spaces like `` `tabAscend Product` `` work), resolves the fieldname via `_column_for()`, and orders by the field's `SELECT` alias. An unmapped field (e.g. the default `creation`) falls back to `(SELECT NULL)`, which sorts harmlessly.
-
-**Tests:** `ascend/test_virtual_doctype_base.py` covers config normalization, the query builders, validation, and the read-only guards (including a source scan that fails if any module writes `Products`/`VendorProducts`). All fast `UnitTestCase`s with no DB dependency (`MSSQLDatabase` is mocked where a query is needed). Run: `bench --site <site> run-tests --app bullwheel`.
+Bullwheel cannot repeat Ascend's validation, so it never creates products there. Staff import New Products from an exported sheet, and `ascend/new_product_reconciliation.py` matches them afterwards. Details: `docs/RECEIVING_FLOW.md`.

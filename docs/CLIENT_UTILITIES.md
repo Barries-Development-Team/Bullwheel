@@ -1,67 +1,87 @@
 ---
 title: Client Utilities
 parent: Developing
-nav_order: 4
+nav_order: 5
 ---
 
-# Client Utilities Bundle
+# Client Utilities
 
-`public/js/utils/utilities.bundle.js` is loaded site-wide via `app_include_js`, so every utility it imports is available on the global `bullwheel` namespace from any page, DocType script, or list view — with no explicit import needed. Each utility file registers itself under its own sub-namespace (`bullwheel.printing`, `bullwheel.warehouse`, …) rather than exporting anything, since DocType/Page scripts have no module system to import from.
+Shared JavaScript helpers, available on the global `bullwheel` object on every desk page. Form scripts,
+list scripts and Custom HTML Blocks call them without importing anything.
 
-## Files
-
-| File | Namespace | Role |
+| Namespace | File (in `bullwheel/public/js/utils/`) | Purpose |
 |---|---|---|
-| `utils/printing.js` | `bullwheel.printing` | Label-printing dialog + form/list buttons. See [`LABEL_PRINTING.md`](LABEL_PRINTING.md) for full detail. |
-| `utils/warehouse.js` | `bullwheel.warehouse` | Item check-in / check-out dialogs, documented below. |
+| `bullwheel.printing` | `printing.js` | Print buttons and dialogs. See [Adding a print button](LABEL_PRINTING.md#adding-a-print-button) |
+| `bullwheel.ascend` | `ascend.js` | Resolving a scan to a product |
+| `bullwheel.warehouse` | `warehouse.js` | Checking stock in and out, and finding products |
+| `bullwheel.forms` | `form_dialog.js` | Opening a full form in a dialog |
 
-To add a new utility: create `utils/<name>.js` with `frappe.provide('bullwheel.<name>')` at the top, then add `import "./utils/<name>";` to `utilities.bundle.js`.
+**To add one**, create `utils/<name>.js` starting with `frappe.provide('bullwheel.<name>')`, and import it
+in `public/js/utilities.bundle.js`. Run `bench build --app bullwheel` after changing these files.
 
-## `bullwheel.warehouse`
-
-Two dialog-driven entry points for moving stock into or out of a Warehouse Location's on-hand inventory (the `location_inventory_quantities` child table, `Location Inventory` doctype). Both call the whitelisted methods in `bullwheel/warehouse/stock_handler.py`, and both are wired to the **Item Check-In/Out** page (`item-check-in-out`) as its primary/secondary actions, but either can be called from anywhere (e.g. a form's custom button) since they take no `frm`.
-
-### `check_in_item({ on_success })`
-
-Prompts for a **Product** (Link → Ascend Product), a **Warehouse Location** (Link, filtered to leaf locations only — `is_group: 0`, since group locations cannot hold inventory), and a **Quantity** (Int, default 1). On submit, calls `check_in_item` and either increments the existing `Location Inventory` row for that product at that location or appends a new one.
-
-| Option | Meaning |
-|---|---|
-| `on_success` | Optional callback `(product, location, quantity)` invoked after the server confirms the check-in — for callers that need to refresh something (a grid, a report) without polling. |
+## Resolving a scan: `bullwheel.ascend`
 
 ```js
-bullwheel.warehouse.check_in_item({
-	on_success: (product, location, quantity) => console.log(`+${quantity} ${product} @ ${location}`),
+bullwheel.ascend.resolve_scanned_product(scanned_value, (product) => {
+	if (!product) return;   // nothing matched
+	console.log(product.doctype, product.name, product.description, product.upc);
 });
 ```
 
-### `check_out_item({ on_success })`
+`resolve_scanned_product(identifier, on_resolved, on_cancel)` finds the product for a Store SKU, UPC,
+vendor part number or New Product ID. It looks for an Ascend Product first, then a New Product. If several
+match equally well, the user picks one. `on_cancel` runs if the user closes that dialog or the request
+fails.
 
-Prompts for a **Product** first. Its `onchange` calls `get_locations_for_product` and populates a **Warehouse Location** Select with only the locations that currently have that product on hand, plus a read-only **On Hand** field that updates as the location selection changes. A **Quantity** field (default 1) rounds out the dialog. Submitting validates client-side that the quantity does not exceed the on-hand amount for the selected location before calling `check_out_item`, which decrements (or removes, if it reaches zero) the matching `Location Inventory` row.
+Store both `product.doctype` and `product.name`, since the result may be either kind of product.
 
-| Option | Meaning |
+`generate_vendor_acronym(vendor_name)` suggests a VPN prefix, for example `BSS` for "Barrie's Ski and
+Sports".
+
+## Warehouse stock: `bullwheel.warehouse`
+
+| Function | What it opens |
 |---|---|
-| `on_success` | Optional callback `(product, location, quantity)` invoked after the server confirms the check-out. |
+| `check_in_item({on_success, product, product_type})` | Add a quantity of a product to a location |
+| `check_out_item({on_success, product, product_type})` | Remove a quantity. Offers only locations that have the product |
+| `product_location_dialog({product_sku, description, product_type})` | List the locations that hold a product |
+| `product_lookup_field({get_dialog, on_change})` | A product field for your own dialog. Accepts any identifier |
+
+- Leave out `product` to let the user scan or type one. Pass it to fix the dialog to that product.
+- `product_type` is `Ascend Product` (the default) or `New Product`.
+- `on_success(product, location, quantity)` runs after the server confirms the change.
+
+These are used by the *Inventory* block on the Warehouse workspace and by the Ascend Product and New
+Product forms.
+
+### Server methods
+
+In `bullwheel.warehouse.stock_handler`:
+
+| Method | Behavior |
+|---|---|
+| `get_product_locations(product, product_type)` | Returns `[{parent, product, quantity}]`, where `parent` is the location |
+| `check_in_item(product, location, quantity, product_type)` | Adds to the product's row, or creates it |
+| `check_out_item(product, location, quantity, product_type)` | Subtracts, and removes the row at zero. Refuses more than is on hand |
+
+- An imported New Product is treated as its Ascend Product.
+- Changes are made by saving the Warehouse Location, so its rules and permissions always apply. Only
+  *leaf* locations hold stock. *Group* locations hold other locations.
+
+## Form in a dialog: `bullwheel.forms`
 
 ```js
-bullwheel.warehouse.check_out_item();
+frappe.model.with_doctype('New Product', () => {
+	const seed_document = frappe.model.get_new_doc('New Product');
+	seed_document.vendor = frm.doc.vendor;
+	bullwheel.forms.open_form_dialog('New Product', {
+		seed_document,
+		after_insert: (new_product) => console.log(new_product.name),
+	});
+});
 ```
 
-### Server methods (`bullwheel.warehouse.stock_handler`)
+This opens the complete form without leaving the page. Unlike Frappe's Quick Entry, the form's own scripts
+run. Both options can be left out.
 
-| Method | Args | Behavior |
-|---|---|---|
-| `get_locations_for_product` | `product` | Returns `[{parent, quantity}]` — every Warehouse Location with on-hand quantity of `product`. Also used by the Find Product page. |
-| `check_in_item` | `product`, `location`, `quantity` | Loads the `Warehouse Location` document (so its `validate()` still runs), increments/appends the matching `Location Inventory` row, saves. Throws if `quantity <= 0`. |
-| `check_out_item` | `product`, `location`, `quantity` | Loads the `Warehouse Location` document, decrements the matching row (removing it at zero), saves. Throws if `quantity <= 0`, if the location has no on-hand quantity of the product, or if `quantity` exceeds what's on hand. |
-
-All three go through `frappe.get_doc(...).save()` rather than raw `frappe.db` writes, specifically so `WarehouseLocation.validate()` (e.g. "group locations cannot hold inventory") is never bypassed by a check-in/check-out call.
-
-### Worked example: Item Check-In/Out page
-
-`item_check_in_out.js` wires both dialogs as page actions — no forms or selections required:
-
-```js
-page.set_primary_action('Check In', () => bullwheel.warehouse.check_in_item(), 'add');
-page.add_button('Check Out', () => bullwheel.warehouse.check_out_item(), { icon: 'remove' });
-```
+While the dialog is open, Ctrl+S does not save it. Use its *Save* button.

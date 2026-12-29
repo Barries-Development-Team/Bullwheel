@@ -1,116 +1,34 @@
 ---
 title: Description Templates
-parent: Using Bullwheel
-nav_order: 2
+parent: User Guides
+nav_order: 7
 ---
 
 <!-- {% raw %} Stops Jekyll from running the Jinja examples below. -->
 
-# Description Templates (New Product)
+# Description Templates
 
-**New Product**'s `description` field can be auto-generated from its other fields, driven by a
-**Description Template** chosen on the `description_template` Link field. This mirrors the
-`Zebra Printer Label` pattern (see `LABEL_PRINTING.md`): the template is **data**, not code — a
-Jinja string stored on a DocType record — so creating or editing a template is a Desk task, not
-a deployment. No `bench restart` or `migrate` is needed to add, edit, or remove a template.
+A **Description Template** builds a New Product's description from its other fields. Choose one in the
+New Product's *Description Template* field. Templates are records written in
+[Jinja](https://jinja.palletsprojects.com/templates/), so changing one needs no deployment.
 
-## Files
+- Warehouse Managers and System Managers can create, edit and delete templates. Warehouse Staff can
+  read and use them.
+- While a template is selected, *Description* is read-only. Clear the template to write it by hand.
+- The form previews the description as fields change, and the server renders it again on every save. The
+  saved value therefore always uses the template's current text.
+- **Existing Product** entries ignore templates and copy the product's description.
 
-| File | Role |
-|---|---|
-| `ascend/doctype/description_template/description_template.py` | `DescriptionTemplate.render(product)` — renders the stored `template` (Jinja) with `product` bound to `doc`, then collapses all whitespace (including newlines from multi-line templates) onto a single line. |
-| `ascend/doctype/description_template/description_template.json` | `Description Template` DocType: `template_name` (autoname, unique) + `template` (Code field, Jinja syntax highlighting). |
-| `ascend/doctype/new_product/new_product.py` | `generate_description(template_name, product)` — whitelisted preview endpoint. `NewProduct.validate()` — authoritative re-render on every save. |
-| `ascend/doctype/new_product/new_product.js` | Client-side real-time preview: calls `generate_description` whenever `description_template` or a field in `DESCRIPTION_SOURCE_FIELDS` changes, and writes the result into `description`. |
+## Writing a template
 
-## Who can edit templates, and what they can do
+1. Create a **Description Template** and name it. The name is what staff see in the dropdown.
+2. Write the template. The New Product is available as `doc`, so its brand is `{{ doc.brand }}`.
+3. Save. It can be used immediately.
 
-Warehouse Managers and System Managers can create, edit and delete templates; Warehouse Staff can
-only read them. A template renders in its own Jinja sandbox that receives only `doc`. There is no
-`frappe` object and none of Frappe's extra filters, so a template cannot read other records, send
-email or make web requests. Jinja's built-in filters and tags all work.
+Line breaks and repeated spaces are collapsed to single spaces, so lay the template out however is
+easiest to read.
 
-Templates are **not** a fixture. `ascend/starter_data/description_template.json` is loaded once, when
-the app is installed on a new site; after that the site's database is the only copy of any change, so
-it must be included in backups.
-
-## How it's wired up
-
-- **While editing:** changing `description_template`, or any field listed in `DESCRIPTION_SOURCE_FIELDS` at the top of `new_product.js`, calls the whitelisted `generate_description` method with the form's current (unsaved) values and writes the result into `description`. This is a `frappe.call` to a static method rather than `frm.call`, per this app's performance convention — no document instantiation on the server for what fires on every relevant field blur.
-- **`description` becomes read-only** whenever `description_template` is set (`read_only_depends_on` on the field) — it signals the value is managed by the template. Clear `description_template` to edit `description` by hand again.
-- **On save**, `NewProduct.validate()` re-renders `description` from the current template unconditionally — this is the authoritative pass. It runs whether the document was created via the form, Quick Entry, or the API, and it always wins over whatever the client last previewed, so a template edited *after* the client's last preview still takes effect.
-- If `description_template` is blank, none of this runs — `description` is a plain, manually-entered field as before.
-
-## Creating a template
-
-1. Go to **Description Template** in the Desk (New).
-2. Set **Template Name** — this is the value that will appear in New Product's Description
-   Template dropdown.
-3. Write the **Template** field as a Jinja template. The New Product being edited is available
-   as `doc`; every New Product field is readable as `doc.<fieldname>` (see field list below).
-4. Save. It's immediately selectable on New Product — no restart or migrate needed.
-
-Multi-line templates are fine and often more readable — the renderer collapses all
-whitespace (including newlines) down to single spaces in the final `description`, so
-indentation and line breaks in the template are free.
-
-### Available fields (`doc.<fieldname>`)
-
-| Fieldname | Meaning |
-|---|---|
-| `vpn` | Vendor Part Number |
-| `brand` | Brand |
-| `category` | Product Category (Link) |
-| `style_name` | Style / Model Name |
-| `style_number` | Style Number |
-| `manufacturers_part_number` | Manufacturer Part Number (MPN) |
-| `color` | Color |
-| `size` | Size |
-| `gender` | Gender |
-| `season` | Season |
-| `year` | Year |
-| `upc` | UPC / custom barcode |
-| `price` | MSRP |
-| `estimated_cost` | Cost |
-| `case` | Whether this is a case (checkbox, `0`/`1`) |
-| `case_quantity`, `case_upc`, `case_msrp` | Case Quantity / Case UPC / Case MSRP — only meaningful when `case` is set |
-
-Any other New Product field (e.g. `store_sku`) is technically reachable too, but the fields
-above are the ones intended for descriptions.
-
-### Optional fields: guard against `None`
-
-Frappe's `frappe._dict` returns `None` for a field that isn't set, and Jinja renders `None`
-as the literal text `"None"` — it will **not** silently disappear. Never interpolate an
-optional field directly:
-
-```jinja
-{{ doc.color }}                         {# WRONG: prints "None" when color is blank #}
-```
-
-Use the `default` filter with `true` as the second argument (treats `None`, not just
-"undefined", as needing the default) for a plain substitution:
-
-```jinja
-{{ doc.color | default('', true) }}    {# prints "" when color is blank #}
-```
-
-Use an `{% if %}` block when the field needs its own label, separator, or punctuation that
-should also disappear when the field is blank:
-
-```jinja
-{% if doc.color %}, {{ doc.color }}{% endif %}
-```
-
-`vpn`, `brand`, `price`, and `estimated_cost` are required on every New Product, so they never
-need this guard. Every other field does.
-
-### Example templates
-
-**Apparel** — `"{{ doc.brand }} {{ doc.style_name }}{% if doc.color %} - {{ doc.color }}{% endif %}{% if doc.size %}, {{ doc.size }}{% endif %}"`
-→ `Patagonia Down Sweater - Black, M`
-
-**Skis (with case handling)**:
+### Example
 
 ```jinja
 {{ doc.brand }} {{ doc.style_name }}
@@ -121,13 +39,47 @@ need this guard. Every other field does.
 
 → `Rossignol Experience 88 170cm (2026) - Case of 4`
 
-## Wiring a new field into the live preview
+### Guard optional fields
 
-`new_product.js` triggers a live preview from an explicit `DESCRIPTION_SOURCE_FIELDS` list
-(deliberate, not derived automatically — matches this app's existing style of explicit
-field lists over implicit "any field" hooks). If you write a template that reads a New
-Product field **not already in that list**, live-as-you-type preview won't pick it up —
-add the fieldname to `DESCRIPTION_SOURCE_FIELDS`. This is a convenience only: even without
-it, `validate()` always re-renders `description` correctly on save.
+A blank field prints the word `None` unless the template handles it:
+
+```jinja
+{{ doc.color }}                                  {# Wrong: prints "None" when blank #}
+{{ doc.color | default('', true) }}              {# Prints nothing when blank #}
+{% if doc.color %}, {{ doc.color }}{% endif %}   {# Also drops the comma #}
+```
+
+`brand`, `style_name`, `category`, `price` and `estimated_cost` are required on a New Product entry, so
+a saved record always has them. During the preview of a new record any field can still be blank,
+including `vpn`, which is generated on save.
+
+### Fields
+
+| Field | Meaning |
+|---|---|
+| `brand`, `style_name`, `style_number` | Brand, model name, style number |
+| `category` | Ascend product category |
+| `color`, `size`, `gender`, `season`, `year` | Attributes |
+| `vpn`, `manufacturers_part_number`, `upc` | Vendor part number, manufacturer part number, UPC |
+| `price`, `estimated_cost` | MSRP, cost |
+| `case`, `case_quantity`, `case_upc`, `case_msrp` | Whether it is a case (0 or 1), and the case's details |
+| `binding_brand_and_model` | Binding, for skis |
+
+Any other New Product field also works on save. The live preview reacts only to the fields above.
+
+## For developers
+
+| Code (under `bullwheel/ascend/`) | Role |
+|---|---|
+| `doctype/description_template/description_template.py` | `render(product)` |
+| `doctype/new_product/new_product.py` | `generate_description` (preview) and `_render_description` (on save) |
+| `doctype/new_product/new_product.js` | `DESCRIPTION_SOURCE_FIELDS`: the fields that refresh the preview |
+| `starter_data/description_template.json` | Templates added when Bullwheel is installed on a new site |
+
+- **Templates run in their own Jinja sandbox** that receives only `doc`. They cannot read other records,
+  send email or make web requests. Do not switch to `frappe.render_template`, which allows all three.
+- **Templates are not a fixture.** They are loaded once, at installation, so updates never overwrite the
+  changes managers make. The site's database holds the only copy, so it must be backed up.
+- To make the preview react to another field, add it to `DESCRIPTION_SOURCE_FIELDS`.
 
 <!-- {% endraw %} -->
