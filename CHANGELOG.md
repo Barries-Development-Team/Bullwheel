@@ -4,6 +4,16 @@ All notable changes to Bullwheel are recorded here. Grouped by version.
 
 ## [Unreleased]
 
+### Changes
+
+- Arguments that a Frappe update adds to an internal method Bullwheel overrides no longer stop Warehouse Locations or Order Receipts from saving.
+
+### Tests
+
+- Added tests that save Warehouse Locations with inventory rows.
+- Added tests that fail when Frappe changes the signature of an internal method Bullwheel overrides or patches.
+- The test suite now runs on GitHub on every push, and nightly against the newest Frappe v16 code.
+
 ## [1.3.0] - December 28, 2026
 
 ### Changes

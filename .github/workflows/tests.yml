@@ -1,0 +1,87 @@
+# Runs the Bullwheel test suite on a fresh site.
+#   Every push:  against the Frappe release that production is pinned to.
+#   Every night: against the newest commit on Frappe's version-16 branch, as an early warning.
+# "Run workflow" on the Actions page does the same as the nightly run.
+name: Tests
+
+on:
+  push:
+  schedule:
+    - cron: "0 9 * * *" # 09:00 UTC. GitHub runs schedules from the main branch only.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep the tag the same as FRAPPE_VERSION in bullwheel-build/versions.env (frappe_docker fork).
+  FRAPPE_REF: ${{ github.event_name == 'push' && 'v16.67.1' || 'version-16' }}
+
+jobs:
+  tests:
+    name: Bullwheel tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=2s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes mariadb-client
+
+      - name: Install Frappe
+        run: |
+          echo "Testing against Frappe $FRAPPE_REF"
+          pip install frappe-bench
+          bench init --frappe-branch "$FRAPPE_REF" --python "$(which python)" \
+            --skip-redis-config-generation --skip-assets --no-backups ~/frappe-bench
+          git -C ~/frappe-bench/apps/frappe log -1 --format='Frappe commit: %h %cd %s'
+
+      - name: Install Bullwheel
+        run: |
+          cd ~/frappe-bench
+          bench get-app --skip-assets bullwheel "$GITHUB_WORKSPACE"
+          bench setup requirements --dev
+          bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app bullwheel
+          bench --site test_site set-config allow_tests true
+
+      - name: Run tests
+        run: |
+          cd ~/frappe-bench
+          bench --site test_site run-tests --app bullwheel

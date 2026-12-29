@@ -62,11 +62,12 @@ def find_invalid_inventory_products(rows) -> list:
 
 class LocationInventory(Document):
 
-	def get_invalid_links(self, is_submittable=False, prefetched=None):
+	def get_invalid_links(self, *args, **kwargs):
 		"""Skip Frappe's per-row link check: the parent validates every row's product in one bulk
 		pass instead (find_invalid_inventory_products, called from
 		WarehouseLocation.get_invalid_links). 'product' is this DocType's only link field, so
-		nothing else goes unchecked; a new parent DocType for this table must call it too."""
+		nothing else goes unchecked; a new parent DocType for this table must call it too.
+		Accepts any arguments, so one added by a Frappe update cannot break saving."""
 		return [], []
 
 	def _ascend_fields(self):

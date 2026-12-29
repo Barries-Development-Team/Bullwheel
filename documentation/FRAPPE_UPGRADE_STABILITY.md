@@ -1,6 +1,6 @@
 # Frappe Upgrade Stability
 
-*Last updated: December 28, 2026*
+*Last updated: December 29, 2026*
 
 Findings and action items from reviewing why a Frappe v16 minor release broke Bullwheel, and how
 to stop Frappe updates from reaching production untested.
@@ -49,12 +49,15 @@ location could be saved under a parent that is not a group. The call is now made
 site, no existing location has a non-group parent, so the check does not block any existing data
 there. Production data has not been checked.
 
-### 3. The tests could not have caught the break
+### 3. The tests could not have caught the break (fixed)
 
 `test_location_inventory` calls `LocationInventory.get_invalid_links` directly, and
-`test_warehouse_location.py` contains no tests. Nothing exercised the real save path
-(`doc.save()` → `_validate_links`), which is where the `TypeError` happened. Bullwheel has no
-CI, so no test runs when Frappe changes.
+`test_warehouse_location.py` contained no tests. Nothing exercised the real save path
+(`doc.save()` → `_validate_links`), which is where the `TypeError` happened. Bullwheel had no
+CI, so no test ran when Frappe changed.
+
+Action items C1 to C4 fix this. With the old overrides put back, the new Warehouse Location tests
+fail with the same `TypeError`.
 
 ### 4. The build followed Frappe's branch, not a release
 
@@ -122,6 +125,11 @@ every upgrade.
 every case it does not handle, and the prefetch skips virtual DocTypes. No conflict was found, but
 this patch deserves attention on every upgrade. See `MONKEY_PATCH.md` for how the patches work.
 
+`bullwheel/test_frappe_internals.py` holds the last-reviewed signature of the four methods above, and
+fails when Frappe changes one. It compares signatures only: a change inside a method, in `NestedSet`
+or in the Google OAuth module still has to be found by review. When you override another Frappe
+method, declare it as `(self, *args, **kwargs)`, then add it to this table and to that file.
+
 ### 8. The image and the compose file must match
 
 `frappe_docker` v5.0.0 (2026-12-16) is a security update for Socket.IO, which carries Frappe's
@@ -160,10 +168,10 @@ depend on which base image is used.
 | B7 | Re-render production's compose file | `gitops/` | Planned: stage 1 |
 | B8 | Merge upstream `frappe_docker` (v5.0.0+f16 and later) | `frappe_docker` fork | Merged on branch `upstream-merge-2026-12` |
 | B9 | Deploy the first merged image together with the new compose file | Production | Planned: stage 1 |
-| C1 | Add a Warehouse Location integration test that saves a location with inventory rows through `doc.save()` | Bullwheel | Open |
-| C2 | Declare overrides of Frappe internals as `(self, *args, **kwargs)` and pass the arguments through, so a new keyword argument flows through instead of crashing | Bullwheel | Open |
-| C3 | Add a test per overridden internal that compares `inspect.signature(...)` with the last-reviewed signature, so CI fails when Frappe changes it | Bullwheel | Open |
-| C4 | Add GitHub Actions CI: tests on every push against the pinned Frappe tag, plus a nightly run against `version-16` as an early warning | Bullwheel | Open |
+| C1 | Add a Warehouse Location integration test that saves a location with inventory rows through `doc.save()` | Bullwheel | **Done**: `test_warehouse_location.py` |
+| C2 | Declare overrides of Frappe internals as `(self, *args, **kwargs)` and pass the arguments through, so a new keyword argument flows through instead of crashing | Bullwheel | **Done** |
+| C3 | Add a test per overridden internal that compares `inspect.signature(...)` with the last-reviewed signature, so CI fails when Frappe changes it | Bullwheel | **Done**: `test_frappe_internals.py` |
+| C4 | Add GitHub Actions CI: tests on every push against the pinned Frappe tag, plus a nightly run against `version-16` as an early warning | Bullwheel | Written: `.github/workflows/tests.yml`. Not yet run on GitHub. The nightly run starts once it is on `main` |
 
 C2 stops the crash and C3 still flags the change for review. Use them together.
 
@@ -177,7 +185,7 @@ The open items are done in this order:
 | 2 | B2 | Once Frappe is pinned, nginx can't rely on `--pull` for security fixes |
 | 3 | C1, C2, C3 | Small changes, all inside Bullwheel |
 | 4 | B4, and B3 for `offsite_backups` | `offsite_backups` publishes no tags, so it can't be pinned without a fork |
-| 5 | C4 | The most work. Needs every test mocked, because CI can't reach Ascend |
+| 5 | C4 | Written together with stage 3, because every test already ran without reaching Ascend |
 
 A3 is a check on production, outside the stages.
 
@@ -262,7 +270,9 @@ change it there:
    ```bash
    git -C apps/frappe log v16.67.1..<new-tag> -- frappe/model/ frappe/database/ frappe/utils/nestedset.py frappe/integrations/
    ```
-3. Move the dev bench to the new tag and run the Bullwheel test suite.
+3. Move the dev bench to the new tag and run the Bullwheel test suite. If a signature test fails,
+   review the code it names before updating the signature. Set `FRAPPE_REF` in
+   `.github/workflows/tests.yml` to the new tag, so CI tests the release you are about to deploy.
 4. Run `bench migrate` against a restored copy of a production backup, using the new image.
 5. Set `FRAPPE_VERSION` in `bullwheel-build/versions.env` and commit it. Run
    `bullwheel-build/build.sh`. It stops if the image's Frappe version doesn't match. Check

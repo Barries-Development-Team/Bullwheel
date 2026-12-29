@@ -33,15 +33,16 @@ class OrderReceipt(Document):
 		if vpns:
 			VendorProduct.get_bulk_short_cached_values(vpns, ["description", "upc"])
 
-	def validate_workflow(self):
+	def validate_workflow(self, *args, **kwargs):
 		"""Skip workflow validation when restoring from Deleted Document. A restore re-inserts
 		the doc with its saved order_status (e.g. Received) and no _doc_before_save, which
 		frappe.model.workflow.validate_workflow rejects as a direct jump from the first state
 		("Workflow State transition not allowed"). The state was reached legitimately before
-		deletion, so the restored doc keeps it as-is."""
+		deletion, so the restored doc keeps it as-is. Arguments go to Frappe untouched, so one
+		added by a Frappe update cannot break saving."""
 		if self.flags.from_restore:
 			return
-		super().validate_workflow()
+		super().validate_workflow(*args, **kwargs)
 
 	def validate(self):
 		"""Confirm the seeded vendor resolves in Ascend, warming Vendor.get_cached_value's cache
