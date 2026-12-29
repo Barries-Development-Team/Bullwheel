@@ -315,6 +315,12 @@
    "read": 1,
    "report": 1,
    "role": "Warehouse Staff"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Barries Sales"
   }
  ],
  "row_format": "Dynamic",

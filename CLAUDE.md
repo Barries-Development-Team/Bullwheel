@@ -165,7 +165,7 @@ This pattern significantly reduces latency for high-frequency operations.
 
 ## Roles and Permissions
 
-Two roles, Warehouse Staff and Warehouse Manager. Guide: `docs/ROLES.md`. When changing code:
+Three roles: Warehouse Staff, Warehouse Manager and Barries Sales (look up, check in/out and print only). Guide: `docs/ROLES.md`. When changing code:
 
 - Permissions live in each DocType's JSON, never in fixtures or `Custom DocPerm`. A new DocType or a changed permission also needs `ROLE_PERMISSIONS` in `bullwheel/test_role_permissions.py` and the table in `ROLES.md` updated. Roles do not inherit, so Manager needs a row everywhere Staff has one.
 - Every `@frappe.whitelist()` method checks permissions before doing any work (and before `frappe.enqueue`), and is listed in `bullwheel/test_endpoint_permissions.py`.

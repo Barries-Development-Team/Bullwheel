@@ -84,7 +84,7 @@ To roll back across a merge, restore the earlier `bullwheel.yaml` along with the
       installs from `main`. Then build, render the compose file and deploy both together. Production's
       compose file is from before the last upstream merge, and live updates between users don't work until
       it is replaced.
-- [ ] **Before that deploy:** give every warehouse user a [role](ROLES.md), because the 1.3.0 migration removes
+- [ ] **Before that deploy:** give every user a [role](ROLES.md), because the 1.3.0 migration removes
       permission overrides made on the site. Also check that no Warehouse Location has a parent that isn't a
       group. Such a location can no longer be saved.
 - [ ] **Operating system updates.** Add a package upgrade step to `images/layered/Containerfile`, with its own

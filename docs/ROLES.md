@@ -6,30 +6,40 @@ nav_order: 1
 
 # Roles and Permissions
 
-Give each warehouse user one of two roles: **Warehouse Staff** or **Warehouse Manager**. System Manager
-can do everything and is not needed for warehouse work.
+Give each user one of these roles:
+
+- **Warehouse Staff**: receiving, tagging and stock
+- **Warehouse Manager**: the same, plus deleting records and managing printers and description templates
+- **Barries Sales**: look up and find products, check them in and out, and print tags. No receiving or settings
+
+System Manager can do everything and is not needed for everyday work.
 
 ## What each role may do
 
 R = read, W = write, C = create, D = delete.
 
-| DocType | Warehouse Staff | Warehouse Manager |
-|---|---|---|
-| Warehouse Location | R W C | R W C D |
-| Swap Tag Batch | R W C | R W C D |
-| Order Receipt | R W C | R W C D |
-| New Product | R W C | R W C D |
-| Bulk Product Import | R W C | R W C D |
-| Ski with Bindings | R W C | R W C D |
-| Product Price | R W C | R W C D |
-| Label Printer | R | R W C D |
-| Description Template | R | R W C D |
-| Product Pricing Rule | R | R |
-| Ascend Product, Vendor, Vendor Product, Product Category | R | R |
-| Zebra Printer Label, Ascend User, Bullwheel Settings, SQL Server, API Integration Settings | – | – |
+| DocType | Warehouse Staff | Warehouse Manager | Barries Sales |
+|---|---|---|---|
+| Warehouse Location | R W C | R W C D | R W |
+| Swap Tag Batch | R W C | R W C D | R W C |
+| Order Receipt | R W C | R W C D | – |
+| New Product | R W C | R W C D | R |
+| Bulk Product Import | R W C | R W C D | – |
+| Ski with Bindings | R W C | R W C D | – |
+| Product Price | R W C | R W C D | R |
+| Label Printer | R | R W C D | R |
+| Description Template | R | R W C D | – |
+| Product Pricing Rule | R | R | – |
+| Ascend Product, Product Category | R | R | R |
+| Vendor, Vendor Product | R | R | – |
+| Zebra Printer Label, Ascend User, Bullwheel Settings, SQL Server, API Integration Settings | – | – | – |
 
 - Anyone who can read a DocType can also print it and run reports on it.
 - Managers can export whatever they can read. Staff can export only New Product and Bulk Product Import.
+  Sales cannot export.
+- Barries Sales needs two permissions that look unrelated to its job. Every scan searches New Products as well as
+  Ascend, so it needs to read them. Checking stock in or out saves the Warehouse Location, so it needs to
+  write them, which also allows editing a location directly.
 - The Order Receipt workflow adds its own limits. See [Order status](RECEIVING_FLOW.md#order-status).
 
 ## Where permissions live
@@ -51,11 +61,11 @@ reviewed with the DocType, and because one `Custom DocPerm` row makes Frappe ign
    Do not use Role Permissions Manager: it creates an [override](#overrides-on-a-site) and changes
    nothing in git.
 2. Update `ROLE_PERMISSIONS` in `bullwheel/test_role_permissions.py` and the table above. A new DocType
-   needs an entry even when neither role can use it.
+   needs an entry even when no role can use it.
 3. Run the tests.
 
 Frappe roles do not inherit, so Warehouse Manager needs a row everywhere Warehouse Staff has one. A
-DocType that either role can use must also be linked from a sidebar or workspace.
+DocType that any role can use must also be linked from a sidebar or workspace.
 
 ## Adding a whitelisted method
 

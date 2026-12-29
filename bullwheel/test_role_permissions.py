@@ -2,7 +2,7 @@
 # All Rights Reserved
 # Unauthorized copying or distribution of this file is prohibited.
 
-"""What each warehouse role may do. See docs/ROLES.md."""
+"""What each Bullwheel role may do. See docs/ROLES.md."""
 
 import json
 from pathlib import Path
@@ -17,41 +17,44 @@ from frappe.model.workflow import apply_workflow
 from frappe.tests import IntegrationTestCase, UnitTestCase
 
 from bullwheel import role_permissions
+from bullwheel.ascend.doctype.ascend_product.ascend_product import AscendProduct
 from bullwheel.ascend.doctype.order_receipt.order_receipt import queue_add_or_increment_item
 from bullwheel.ascend.doctype.product_price.product_price import set_swap_prices
 from bullwheel.ascend.doctype.vendor.vendor import Vendor
 from bullwheel.ascend.doctype.vendor_product.vendor_product import VendorProduct
 from bullwheel.ascend.new_product_reconciliation import check_ascend, vendor_product_name
+from bullwheel.ascend.product_lookup import resolve_scanned_product
 from bullwheel.label_printing import print_labels
 from bullwheel.overrides import list_permissions
 from bullwheel.patches import reset_role_permission_overrides
-from bullwheel.warehouse.stock_handler import check_in_item, check_out_item
+from bullwheel.warehouse.stock_handler import check_in_item, check_out_item, get_product_locations
 
 STAFF = "Warehouse Staff"
 MANAGER = "Warehouse Manager"
+SALES = "Barries Sales"
 
-# R = read, W = write, C = create, D = delete. (Warehouse Staff, Warehouse Manager)
+# R = read, W = write, C = create, D = delete. (Warehouse Staff, Warehouse Manager, Barries Sales)
 # Changing a permission means changing it here, in the DocType's JSON and in docs/ROLES.md.
 ROLE_PERMISSIONS = {
-	"Warehouse Location": ("RWC", "RWCD"),
-	"Label Printer": ("R", "RWCD"),
-	"Swap Tag Batch": ("RWC", "RWCD"),
-	"Order Receipt": ("RWC", "RWCD"),
-	"New Product": ("RWC", "RWCD"),
-	"Bulk Product Import": ("RWC", "RWCD"),
-	"Ski with Bindings": ("RWC", "RWCD"),
-	"Product Price": ("RWC", "RWCD"),
-	"Product Pricing Rule": ("R", "R"),
-	"Description Template": ("R", "RWCD"),
-	"Ascend Product": ("R", "R"),
-	"Vendor": ("R", "R"),
-	"Vendor Product": ("R", "R"),
-	"Product Category": ("R", "R"),
-	"Zebra Printer Label": ("", ""),
-	"Ascend User": ("", ""),
-	"Bullwheel Settings": ("", ""),
-	"SQL Server": ("", ""),
-	"API Integration Settings": ("", ""),
+	"Warehouse Location": ("RWC", "RWCD", "RW"),
+	"Label Printer": ("R", "RWCD", "R"),
+	"Swap Tag Batch": ("RWC", "RWCD", "RWC"),
+	"Order Receipt": ("RWC", "RWCD", ""),
+	"New Product": ("RWC", "RWCD", "R"),
+	"Bulk Product Import": ("RWC", "RWCD", ""),
+	"Ski with Bindings": ("RWC", "RWCD", ""),
+	"Product Price": ("RWC", "RWCD", "R"),
+	"Product Pricing Rule": ("R", "R", ""),
+	"Description Template": ("R", "RWCD", ""),
+	"Ascend Product": ("R", "R", "R"),
+	"Vendor": ("R", "R", ""),
+	"Vendor Product": ("R", "R", ""),
+	"Product Category": ("R", "R", "R"),
+	"Zebra Printer Label": ("", "", ""),
+	"Ascend User": ("", "", ""),
+	"Bullwheel Settings": ("", "", ""),
+	"SQL Server": ("", "", ""),
+	"API Integration Settings": ("", "", ""),
 }
 
 # Staff may export only what the receiving workflow needs.
@@ -82,10 +85,11 @@ class UnitTestShippedPermissions(UnitTestCase):
 
 	def test_json_files_match_the_table(self):
 		for doctype, rows in shipped_permissions().items():
-			staff, manager = ROLE_PERMISSIONS.get(doctype, ("", ""))
+			staff, manager, sales = ROLE_PERMISSIONS.get(doctype, ("", "", ""))
 			for role, letters, may_export in (
 				(STAFF, staff, doctype in STAFF_EXPORTS),
 				(MANAGER, manager, True),
+				(SALES, sales, False),
 			):
 				with self.subTest(doctype=doctype, role=role):
 					expected = {RIGHTS[letter] for letter in letters}
@@ -108,7 +112,7 @@ class UnitTestNavigation(UnitTestCase):
 			for path in Path(frappe.get_app_path("bullwheel")).glob(pattern):
 				linked |= {row.get("link_to") for row in json.loads(path.read_text(encoding="utf-8")).get(table, [])}
 
-		usable = {doctype for doctype, (staff, manager) in ROLE_PERMISSIONS.items() if staff or manager}
+		usable = {doctype for doctype, permissions in ROLE_PERMISSIONS.items() if any(permissions)}
 		self.assertEqual(usable - linked, set())
 
 
@@ -161,7 +165,7 @@ class IntegrationTestWarehouseRoles(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		cls.users = {}
-		for key, roles in {"staff": [STAFF], "manager": [MANAGER], "outsider": []}.items():
+		for key, roles in {"staff": [STAFF], "manager": [MANAGER], "sales": [SALES], "outsider": []}.items():
 			email = f"bullwheel-role-test-{key}@example.com"
 			user = frappe.get_doc({
 				"doctype": "User", "email": email, "first_name": key, "send_welcome_email": 0,
@@ -230,11 +234,11 @@ class IntegrationTestWarehouseRoles(IntegrationTestCase):
 		shelf = self.make("Warehouse Location", location_name="Role Test Shelf").name
 		product = self.make_new_product().name
 
-		self.assert_allowed_for({"staff", "manager"}, lambda: check_in_item(product, shelf, 2, "New Product"))
+		self.assert_allowed_for({"staff", "manager", "sales"}, lambda: check_in_item(product, shelf, 2, "New Product"))
 
 		with self.set_user(self.users["staff"]):
 			check_in_item(product, shelf, 2, "New Product")
-		self.assert_allowed_for({"staff", "manager"}, lambda: check_out_item(product, shelf, 1, "New Product"))
+		self.assert_allowed_for({"staff", "manager", "sales"}, lambda: check_out_item(product, shelf, 1, "New Product"))
 
 	def test_print_a_label(self):
 		shelf = self.make("Warehouse Location", location_name="Role Test Shelf").name
@@ -248,9 +252,24 @@ class IntegrationTestWarehouseRoles(IntegrationTestCase):
 
 		with patch("bullwheel.label_printing.get_label", return_value=label):
 			self.assert_allowed_for(
-				{"staff", "manager"},
+				{"staff", "manager", "sales"},
 				lambda: print_labels(printer, "warehouse_location", [{"name": shelf}], "Warehouse Location"),
 			)
+
+	def test_look_up_a_product(self):
+		product = self.make_new_product()
+		with patch.object(AscendProduct, "find_by_identifier", return_value=[]):
+			self.assert_allowed_for(
+				{"staff", "manager", "sales"},
+				lambda: self.assertEqual(resolve_scanned_product(product.vpn)["name"], product.name),
+			)
+		self.assert_allowed_for({"staff", "manager", "sales"}, lambda: get_product_locations(product.name, "New Product"))
+
+	def test_make_a_swap_tag_batch(self):
+		self.assert_allowed_for(
+			{"staff", "manager", "sales"},
+			lambda: frappe.get_doc({"doctype": "Swap Tag Batch", "name": "Role Test Batch"}).insert(),
+		)
 
 	def test_receive_an_order(self):
 		"""Staff may mark an order arrived, but only a Manager completes it."""

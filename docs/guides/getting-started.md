@@ -17,7 +17,8 @@ tracking where stock is kept. It works alongside **Ascend**, our point-of-sale s
 2. Enter your email and password.
 
 No account, or missing a button this guide mentions? Ask your manager. What you can see and do depends on
-the role your account has.
+your role. For example, sales staff can find products, check them in and out, and print tags, but can't receive
+orders, change prices or add warehouse locations.
 
 ## Find your way around
 
