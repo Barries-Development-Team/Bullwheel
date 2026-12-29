@@ -43,46 +43,26 @@ Bullwheel stores its own records in MariaDB, like any Frappe app. It also reads 
 
 ## Requirements
 
-- [Frappe Docker](https://github.com/frappe/frappe_docker) (Frappe Framework v16)
-- Python 3.14+
-- MariaDB and Redis (managed by Frappe Docker's compose stack)
+- Frappe Framework v16, which needs Python 3.14 or later, MariaDB and Redis. Our
+  [frappe_docker fork](https://github.com/Barries-Development-Team/frappe_docker) provides all of them
 - Network access to one or more Microsoft SQL Server instances running Ascend RMS
-
-## Installation
-
-Bullwheel is installed as an app into a Frappe bench, per the standard [bench](https://github.com/frappe/bench) workflow:
-
-```bash
-cd $PATH_TO_YOUR_BENCH
-bench get-app $URL_OF_THIS_REPO --branch main
-bench --site $SITE_NAME install-app bullwheel
-```
 
 `pymssql`, the SQL Server driver, is installed with the app. It needs no separate ODBC driver.
 
-### Production deployment (Frappe Docker)
+## Installation
 
-Production images are built from our [frappe_docker fork](https://github.com/Barries-Development-Team/frappe_docker), with a pinned Frappe release. Its [`bullwheel-build/README.md`](https://github.com/Barries-Development-Team/frappe_docker/blob/main/bullwheel-build/README.md) covers building, deploying and rolling back. To change the Frappe release, see [Frappe Upgrades](docs/FRAPPE_UPGRADE_STABILITY.md).
-
-**Set up a new site** (exec into the `bullwheel-backend` container as `root`):
-
-```bash
-bench new-site --mariadb-user-host-login-scope=% \
-  --db-root-password '<db-root-password>' \
-  --admin-password '<admin-password>' \
-  <site-name>
-
-bench --site <site-name> install-app bullwheel offsite_backups
-bench --site <site-name> build
-bench --site <site-name> migrate
-bench use <site-name>
-```
+| To… | See |
+|---|---|
+| Set up a development computer | [Development Environment](docs/DEVELOPMENT_ENVIRONMENT.md) |
+| Set up a new production host | [Production Setup](docs/PRODUCTION_SETUP.md) |
+| Build, deploy or roll back a release | [`bullwheel-build/README.md`](https://github.com/Barries-Development-Team/frappe_docker/blob/main/bullwheel-build/README.md) in the fork |
+| Change the Frappe release | [Frappe Upgrades](docs/FRAPPE_UPGRADE_STABILITY.md) |
 
 ### Connecting to Ascend's SQL Server
 
 Bullwheel authenticates to Ascend's SQL Server with a dedicated login rather than `sa`. In SQL Server Management Studio, connected via Windows Authentication to the Ascend server:
 
-1. Under **Security > Logins**, create a SQL Server Authentication login named `bullwheel`.
+1. Under **Security > Logins**, create a SQL Server Authentication login named `bullwheel`. Turn off **Enforce password expiration**. Otherwise Bullwheel loses access to Ascend when the password expires.
 2. Under **Databases > Ascend > Security > Users**, create a user named `bullwheel` (User Type: "SQL user with login", login name `bullwheel`).
 3. Grant `bullwheel` `SELECT` permission on the Ascend database (e.g. the `db_datareader` role). Bullwheel only **reads** Ascend: it never inserts or updates products or vendor products, because Ascend runs validation on those that Bullwheel cannot replicate. If an earlier install granted `INSERT`/`UPDATE` on `dbo.Products` or `dbo.VendorProducts`, revoke them (after upgrading Bullwheel — upgrading first matters, older versions need them).
 
@@ -90,17 +70,11 @@ Store the resulting credentials in a `SQL Server` document in Bullwheel (`bullwh
 
 ## Development
 
-A couple of Desk-level settings are expected in development and production sites:
-
-- **System Settings > Password**: disable Password Policy
-- **System Settings > Display**: disable Hide Empty Read-Only Fields
-
-### Important Fixtures Note
-When pulling changes, ALWAYS run `bench --site <site> migrate` before making any edits to **fixtures.** Otherwise, your local copy of fixtures records in the development container's database may overwrite the updates fixtures.
+[Development Environment](docs/DEVELOPMENT_ENVIRONMENT.md) covers setup and everyday commands.
 
 ### Contributing
 
-This app uses `pre-commit` for code formatting and linting. Please [install pre-commit](https://pre-commit.com/#installation) and enable it for this repository:
+This app uses `pre-commit` for code formatting and linting. The dev container includes it. Enable it for this repository:
 
 ```bash
 cd apps/bullwheel

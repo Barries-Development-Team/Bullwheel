@@ -8,6 +8,7 @@ truth. Read the page for the area you are changing, and update it in the same ch
 
 | Area | Page |
 |---|---|
+| Dev container setup, everyday commands | `docs/DEVELOPMENT_ENVIRONMENT.md` |
 | Virtual DocTypes over Ascend tables | `docs/VIRTUAL_DOCTYPE_DEVELOPMENT.md` |
 | Receiving, New Products, import sheets | `docs/RECEIVING_FLOW.md` |
 | Label printing | `docs/LABEL_PRINTING.md`, `docs/BULLWHEEL_PRINT_SERVICE.md` |
@@ -17,6 +18,7 @@ truth. Read the page for the area you are changing, and update it in the same ch
 | API integrations | `docs/API_INTEGRATION_DEVELOPMENT.md` |
 | Roles and permissions | `docs/ROLES.md` |
 | Frappe patches, overrides and upgrades | `docs/MONKEY_PATCH.md`, `docs/FRAPPE_UPGRADE_STABILITY.md` |
+| New production host | `docs/PRODUCTION_SETUP.md` |
 | Step-by-step guides for staff | `docs/guides/`: update when a button, label or step they mention changes |
 
 ---
@@ -112,7 +114,7 @@ All Rights Reserved. The GitHub repository and the Docker Hub image are public, 
 
 | Change Type | Command |
 |---|---|
-| Python method added or modified only | `bench restart` |
+| Python method added or modified only | None: `bench start` reloads the web server. Restart `bench start` for background jobs. `bench restart` does nothing in the dev container |
 | DocType fields or actions changed via editor | `bench --site barriesdev.localhost migrate` |
 
 ---

@@ -37,16 +37,26 @@ See [Frappe Patches and Overrides](MONKEY_PATCH.md) for how the patches work.
 
 1. **Choose a release tag**, such as `v16.67.1`. `frappe/build` and `frappe/base` on Docker Hub must both have
    it. `build.sh` checks this.
-2. **Read what changed**, from the bench folder:
+2. **Read what changed**, from the bench folder. The `fetch` matters: a new bench has no Frappe history, and
+   without it `git log` shows a single commit. Use a date a few months before the current release.
 
    ```bash
+   git -C apps/frappe fetch --shallow-since=<date> upstream tag <current-tag> tag <new-tag>
    git -C apps/frappe log --oneline <current-tag>..<new-tag> -- \
      frappe/model/ frappe/database/ frappe/utils/nestedset.py \
      frappe/integrations/ frappe/desk/reportview.py
    ```
 
 3. **Move the dev bench to that tag** and run the tests:
-   `bench --site barriesdev.localhost run-tests --app bullwheel`.
+
+   ```bash
+   git -C apps/frappe checkout <new-tag>
+   bench setup requirements
+   bench build
+   bench --site barriesdev.localhost migrate
+   bench --site barriesdev.localhost run-tests --app bullwheel
+   ```
+
 4. **Set `FRAPPE_VERSION`** in `bullwheel-build/versions.env`, in our
    [frappe_docker fork](https://github.com/Barries-Development-Team/frappe_docker), and push to `main`. It is set nowhere else.
    Bullwheel's GitHub tests read it from there, so run that workflow again.

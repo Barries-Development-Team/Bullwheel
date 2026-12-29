@@ -17,7 +17,8 @@ list scripts and Custom HTML Blocks call them without importing anything.
 | `bullwheel.forms` | `form_dialog.js` | Opening a full form in a dialog |
 
 **To add one**, create `utils/<name>.js` starting with `frappe.provide('bullwheel.<name>')`, and import it
-in `public/js/utilities.bundle.js`. Run `bench build --app bullwheel` after changing these files.
+in `public/js/utilities.bundle.js`. `bench start` rebuilds these files when you change them. If it isn't
+running, use `bench build --app bullwheel`.
 
 ## Resolving a scan: `bullwheel.ascend`
 
