@@ -5,7 +5,7 @@
 """The role overhaul moved Bullwheel's permissions into each DocType's JSON file. Frappe ignores those
 for any DocType with Custom DocPerm rows on the site (from Role Permissions Manager), so delete the
 rows once, returning every Bullwheel DocType to the permissions shipped in git. Overrides made after
-this patch are kept; migrate only warns about them. See documentation/ROLES.md."""
+this patch are kept; migrate only warns about them. See docs/ROLES.md."""
 
 import click
 import frappe

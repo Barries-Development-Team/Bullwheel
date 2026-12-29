@@ -19,7 +19,7 @@
    "unique": 1
   },
   {
-   "description": "Jinja template rendered against the New Product being edited (available as `doc`). See the <a href=\"https://github.com/Barries-Development-Team/Bullwheel/blob/main/documentation/DESCRIPTION_TEMPLATES.md\" target=\"_blank\" rel=\"noopener noreferrer\">Description Templates documentation</a>.",
+   "description": "Jinja template rendered against the New Product being edited (available as `doc`). See the <a href=\"https://github.com/Barries-Development-Team/Bullwheel/blob/main/docs/DESCRIPTION_TEMPLATES.md\" target=\"_blank\" rel=\"noopener noreferrer\">Description Templates documentation</a>.",
    "fieldname": "template",
    "fieldtype": "Code",
    "label": "Template",

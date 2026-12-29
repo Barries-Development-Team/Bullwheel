@@ -93,7 +93,7 @@ def whitelisted_functions():
 
 class UnitTestEveryEndpointIsAccountedFor(UnitTestCase):
 	def test_every_whitelisted_function_is_listed(self):
-		"""A new endpoint must be added to one of the lists above. See documentation/ROLES.md."""
+		"""A new endpoint must be added to one of the lists above. See docs/ROLES.md."""
 		listed = {
 			*(endpoint for endpoint, _, _ in GUARDED_ENDPOINTS),
 			*(endpoint for endpoint, _ in DOCUMENT_ENDPOINTS),

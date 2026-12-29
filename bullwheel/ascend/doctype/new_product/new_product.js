@@ -6,7 +6,7 @@
 
 // Fields whose change should re-render the Description from the chosen Description
 // Template. Add a field here when a template starts (or stops) reading it — see
-// documentation/DESCRIPTION_TEMPLATES.md for the full authoring guide.
+// docs/DESCRIPTION_TEMPLATES.md for the full authoring guide.
 const DESCRIPTION_SOURCE_FIELDS = [
 	"vpn", "brand", "category", "style_name", "style_number", "manufacturers_part_number",
 	"color", "size", "gender", "season", "year", "upc",

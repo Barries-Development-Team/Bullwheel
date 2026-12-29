@@ -6,7 +6,7 @@
 change without notice. The overrides accept arguments they do not know, so a new one cannot break
 saving; the signature tests then fail, so the change is still reviewed.
 
-See documentation/FRAPPE_UPGRADE_STABILITY.md, finding 7, for the full list of internals."""
+See "What Bullwheel depends on" in docs/FRAPPE_UPGRADE_STABILITY.md for the full list of internals."""
 
 import inspect
 from unittest.mock import patch

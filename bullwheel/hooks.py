@@ -42,7 +42,7 @@ fixtures = [
     },
     {
         "doctype": "Role",
-        "filters": [["name", "in", ["Warehouse Staff", "Warehouse Manager"]]]
+        "filters": [["name", "in", ["Warehouse Staff", "Warehouse Manager", "Barries Sales"]]]
     },
     "Product Pricing Rule",
     {
