@@ -534,7 +534,7 @@ class UnitTestBuildWhereClause(UnitTestCase):
 		"""Operators outside OPERATOR_MAP must never be interpolated into the query."""
 		with self.assertRaises(frappe.ValidationError):
 			_SimpleVirtualDocType._build_where_clause(
-				[], [('AscendProduct', 'description', 'timespan', 'today')], []
+				[], [('AscendProduct', 'description', 'descendants of', 'today')], []
 			)
 
 	def test_between_dates_include_the_whole_last_day(self):
@@ -1324,7 +1324,7 @@ class UnitTestRelatedFieldWhereClause(UnitTestCase):
 
 	def test_unsupported_operator_still_raises(self):
 		with self.assertRaises(frappe.ValidationError):
-			self._where([('Product', 'vendor_part_numbers', 'between', 'ABC-1')])
+			self._where([('Product', 'vendor_part_numbers', 'descendants of', 'ABC-1')])
 
 	def test_name_filter_widens_into_related_field_with_exists(self):
 		result, values = self._where([('Product', 'name', '=', 'ABC-1')])
